@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Periodic Table</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --alkali: #e74c3c;
+    --alkaline: #e67e22;
+    --transition: #3498db;
+    --post-transition: #27ae60;
+    --metalloid: #16a085;
+    --nonmetal: #8e44ad;
+    --halogen: #d35400;
+    --noble: #2980b9;
+    --lanthanide: #c0392b;
+    --actinide: #7f8c8d;
+    --hydrogen: #f39c12;
+    --bg: #0a0a0f;
+    --card: #111118;
+    --surface: #1a1a2e;
+    --text: #e8e8f0;
+    --muted: #8888aa;
+    --border: #2a2a4a;
+  }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Starfield background */
+  .stars {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .star {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    background: white;
+    border-radius: 50%;
+    animation: twinkle var(--d, 3s) ease-in-out infinite var(--delay, 0s);
+    opacity: 0;
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0; }
+    50% { opacity: var(--max-op, 0.8); }
+  }
+
+  header {
+    position: relative;
+    z-index: 10;
+    text-align: center;
+    padding: 2.5rem 1rem 1.5rem;
+  }
+  header h1 {
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 800;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, #fff 0%, #a8a8ff 50%, #7c7cdd 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.3rem;
+  }
+  header p {
+    color: var(--muted);
+    font-size: 0.95rem;
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* Legend */
+  .legend {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 16px;
+    padding: 0.75rem 1rem 1.25rem;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+  .legend-item:hover { color: var(--text); }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Table container */
+  .table-wrap {
+    position: relative;
+    z-index: 10;
+    padding: 0.5rem 0.5rem 1rem;
+    overflow-x: auto;
+  }
+  .pt-grid {
+    display: grid;
+    grid-template-columns: repeat(18, minmax(52px, 58px));
+    grid-template-rows: repeat(10, 58px);
+    gap: 3px;
+    min-width: 980px;
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+
+  /* Element cell */
+  .el {
+    position: relative;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    overflow: hidden;
+    animation: fadeIn 0.4s ease both;
+  }
+  .el::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: inherit;
+    filter: brightness(1.3);
+    opacity: 0;
+    transition: opacity 0.15s;
+    border-radius: inherit;
+  }
+  .el:hover::before { opacity: 1; }
+  .el:hover {
+    transform: scale(1.18) translateZ(0);
+    z-index: 100;
+    border-color: rgba(255,255,255,0.4);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.6), 0 0 20px rgba(255,255,255,0.1);
+  }
+  .el:active { transform: scale(1.05); }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.7); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+
+  .el .num {
+    font-size: 0.58rem;
+    font-family: 'Space Mono', monospace;
+    color: rgba(255,255,255,0.6);
+    line-height: 1;
+    position: relative;
+    z-index: 1;
+    align-self: flex-start;
+    margin-left: 3px;
+  }
+  .el .sym {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #fff;
+    position: relative;
+    z-index: 1;
+  }
+  .el .name-sm {
+    font-size: 0.42rem;
+    color: rgba(255,255,255,0.75);
+    text-align: center;
+    position: relative;
+    z-index: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    padding: 0 2px;
+    letter-spacing: 0.3px;
+  }
+  .el .mass-sm {
+    font-size: 0.38rem;
+    color: rgba(255,255,255,0.5);
+    font-family: 'Space Mono', monospace;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Category colors */
+  .cat-alkali     { background: rgba(231,76,60,0.35);   border-color: rgba(231,76,60,0.3); }
+  .cat-alkaline   { background: rgba(230,126,34,0.35);  border-color: rgba(230,126,34,0.3); }
+  .cat-transition { background: rgba(52,152,219,0.3);   border-color: rgba(52,152,219,0.3); }
+  .cat-post       { background: rgba(39,174,96,0.3);    border-color: rgba(39,174,96,0.3); }
+  .cat-metalloid  { background: rgba(22,160,133,0.35);  border-color: rgba(22,160,133,0.3); }
+  .cat-nonmetal   { background: rgba(142,68,173,0.35);  border-color: rgba(142,68,173,0.3); }
+  .cat-halogen    { background: rgba(211,84,0,0.35);    border-color: rgba(211,84,0,0.3); }
+  .cat-noble      { background: rgba(41,128,185,0.4);   border-color: rgba(41,128,185,0.3); }
+  .cat-lanthanide { background: rgba(192,57,43,0.35);   border-color: rgba(192,57,43,0.3); }
+  .cat-actinide   { background: rgba(127,140,141,0.35); border-color: rgba(127,140,141,0.3); }
+  .cat-hydrogen   { background: rgba(243,156,18,0.4);   border-color: rgba(243,156,18,0.3); }
+
+  /* Lanthanide/actinide row label */
+  .row-label {
+    grid-column: 1 / 3;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 6px;
+    font-size: 0.6rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 0.5px;
+  }
+
+  /* Separator row */
+  .sep-row {
+    grid-column: 1 / 19;
+    height: 10px;
+  }
+
+  /* Modal overlay */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    backdrop-filter: blur(4px);
+    animation: overlayIn 0.2s ease;
+  }
+  .modal-overlay.open { display: flex; }
+  @keyframes overlayIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    max-width: 600px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    animation: modalIn 0.25s cubic-bezier(0.34,1.56,0.64,1);
+    position: relative;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(0.85) translateY(20px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.5rem;
+    padding: 2rem 2rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    z-index: 2;
+    border-radius: 16px 16px 0 0;
+  }
+  .modal-symbol-box {
+    width: 90px;
+    height: 90px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 20px rgba(255,255,255,0.1); }
+    50% { box-shadow: 0 0 40px rgba(255,255,255,0.25); }
+  }
+  .modal-symbol-box .m-num {
+    font-size: 0.7rem;
+    font-family: 'Space Mono', monospace;
+    color: rgba(255,255,255,0.6);
+    align-self: flex-start;
+    padding: 6px 8px 0;
+    line-height: 1;
+  }
+  .modal-symbol-box .m-sym {
+    font-size: 3rem;
+    font-weight: 800;
+    color: #fff;
+    line-height: 1;
+  }
+  .modal-symbol-box .m-mass {
+    font-size: 0.65rem;
+    font-family: 'Space Mono', monospace;
+    color: rgba(255,255,255,0.6);
+    padding-bottom: 4px;
+  }
+
+  .modal-title-area { flex: 1; min-width: 0; }
+  .modal-title-area h2 {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 0.3rem;
+  }
+  .modal-title-area .cat-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-family: 'Space Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid;
+    margin-bottom: 0.75rem;
+  }
+  .modal-title-area .tagline {
+    font-size: 0.88rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 1.25rem;
+    right: 1.25rem;
+    background: rgba(255,255,255,0.08);
+    border: none;
+    color: var(--muted);
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    font-size: 1.1rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s, color 0.2s;
+  }
+  .modal-close:hover { background: rgba(255,255,255,0.15); color: #fff; }
+
+  .modal-body { padding: 1.5rem 2rem 2rem; }
+
+  /* Stats grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+    margin-bottom: 1.5rem;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    transition: background 0.2s;
+  }
+  .stat-card:hover { background: rgba(255,255,255,0.07); }
+  .stat-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+  .stat-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* Electron config bar */
+  .electron-viz {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .electron-viz h4 {
+    font-size: 0.7rem;
+    font-family: 'Space Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+  }
+  .electron-shells {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .shell-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .shell-bar {
+    width: 28px;
+    background: var(--accent-color, #5555ff);
+    border-radius: 4px 4px 0 0;
+    transition: height 0.6s cubic-bezier(0.34,1.2,0.64,1);
+    min-height: 4px;
+  }
+  .shell-label {
+    font-size: 0.6rem;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+  }
+  .shell-count {
+    font-size: 0.65rem;
+    font-family: 'Space Mono', monospace;
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  /* Uses / description */
+  .section-title {
+    font-size: 0.7rem;
+    font-family: 'Space Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 0.6rem;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .description-text {
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: rgba(232,232,240,0.85);
+    margin-bottom: 1.25rem;
+  }
+  .uses-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 1.25rem;
+  }
+  .use-tag {
+    font-size: 0.72rem;
+    font-family: 'Space Mono', monospace;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid var(--border);
+    color: var(--text);
+    transition: background 0.2s;
+  }
+  .use-tag:hover { background: rgba(255,255,255,0.12); }
+
+  /* Fun fact */
+  .fun-fact {
+    background: rgba(255,255,255,0.04);
+    border-left: 3px solid;
+    border-radius: 0 8px 8px 0;
+    padding: 0.9rem 1rem;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    color: rgba(232,232,240,0.8);
+    font-style: italic;
+  }
+
+  /* Atom animation canvas */
+  .atom-canvas-wrap {
+    text-align: center;
+    margin-bottom: 1.25rem;
+  }
+  #atomCanvas {
+    border-radius: 10px;
+    background: rgba(0,0,0,0.3);
+  }
+
+  /* Responsive */
+  @media (max-width: 700px) {
+    .modal-header { flex-direction: column; gap: 1rem; }
+    .modal-symbol-box { width: 70px; height: 70px; }
+    .modal-symbol-box .m-sym { font-size: 2.2rem; }
+    .modal-title-area h2 { font-size: 1.5rem; }
+    .modal-body { padding: 1rem 1.25rem 1.5rem; }
+  }
+
+  .highlight-ring {
+    box-shadow: 0 0 0 3px rgba(255,255,255,0.6) !important;
+    transform: scale(1.2) !important;
+    z-index: 50 !important;
+  }
+
+  /* Dimming filter for category highlight */
+  .dimmed { opacity: 0.2; transition: opacity 0.3s; }
+</style>
+</head>
+<body>
+
+<div class="stars" id="stars"></div>
+
+<header>
+  <h1>Periodic Table</h1>
+  <p>118 elements · Click any element to explore</p>
+</header>
+
+<div class="legend">
+  <div class="legend-item" data-cat="hydrogen"><div class="legend-dot" style="background:#f39c12"></div>Hydrogen</div>
+  <div class="legend-item" data-cat="alkali"><div class="legend-dot" style="background:#e74c3c"></div>Alkali Metal</div>
+  <div class="legend-item" data-cat="alkaline"><div class="legend-dot" style="background:#e67e22"></div>Alkaline Earth</div>
+  <div class="legend-item" data-cat="transition"><div class="legend-dot" style="background:#3498db"></div>Transition Metal</div>
+  <div class="legend-item" data-cat="post"><div class="legend-dot" style="background:#27ae60"></div>Post-Transition</div>
+  <div class="legend-item" data-cat="metalloid"><div class="legend-dot" style="background:#16a085"></div>Metalloid</div>
+  <div class="legend-item" data-cat="nonmetal"><div class="legend-dot" style="background:#8e44ad"></div>Nonmetal</div>
+  <div class="legend-item" data-cat="halogen"><div class="legend-dot" style="background:#d35400"></div>Halogen</div>
+  <div class="legend-item" data-cat="noble"><div class="legend-dot" style="background:#2980b9"></div>Noble Gas</div>
+  <div class="legend-item" data-cat="lanthanide"><div class="legend-dot" style="background:#c0392b"></div>Lanthanide</div>
+  <div class="legend-item" data-cat="actinide"><div class="legend-dot" style="background:#7f8c8d"></div>Actinide</div>
+</div>
+
+<div class="table-wrap">
+  <div class="pt-grid" id="ptGrid"></div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modal">
+    <button class="modal-close" id="modalClose">✕</button>
+    <div class="modal-header" id="modalHeader">
+      <div class="modal-symbol-box" id="modalBox">
+        <span class="m-num" id="mNum"></span>
+        <span class="m-sym" id="mSym"></span>
+        <span class="m-mass" id="mMass"></span>
+      </div>
+      <div class="modal-title-area">
+        <h2 id="mName"></h2>
+        <span class="cat-badge" id="mCatBadge"></span>
+        <p class="tagline" id="mTagline"></p>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="atom-canvas-wrap">
+        <canvas id="atomCanvas" width="260" height="130"></canvas>
+      </div>
+      <div class="stats-grid" id="mStats"></div>
+      <div class="electron-viz" id="mElectronViz">
+        <h4>Electron Shell Configuration</h4>
+        <div class="electron-shells" id="mShells"></div>
+      </div>
+      <div class="section-title">About this element</div>
+      <p class="description-text" id="mDesc"></p>
+      <div class="section-title">Common Uses</div>
+      <div class="uses-list" id="mUses"></div>
+      <div class="section-title">Fun Fact</div>
+      <div class="fun-fact" id="mFact" style="border-color:#5555ff"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// ELEMENT DATA
+// ══════════════════════════════════════════
+const ELEMENTS = [
+  {z:1,sym:"H",name:"Hydrogen",mass:"1.008",cat:"hydrogen",col:1,row:1,phase:"Gas",melt:-259,boil:-253,density:0.00009,shells:[1],electrons:1,protons:1,neutrons:0,discovered:"1766",by:"Henry Cavendish",tagline:"The lightest and most abundant element in the universe",desc:"Hydrogen is the simplest and most abundant element, making up about 75% of all normal matter by mass. It's the fuel that powers stars through nuclear fusion and is increasingly important as a clean energy carrier on Earth.",uses:["Rocket fuel","Fuel cells","Fertilizer production","Petroleum refining","Welding"],fact:"A single teaspoon of water contains more hydrogen atoms than there are stars in the entire observable universe."},
+  {z:2,sym:"He",name:"Helium",mass:"4.003",cat:"noble",col:18,row:1,phase:"Gas",melt:-272,boil:-269,density:0.000164,shells:[2],electrons:2,protons:2,neutrons:2,discovered:"1895",by:"William Ramsay",tagline:"The second most abundant element — lighter than air",desc:"Helium is a colorless, odorless noble gas that refuses to bond with almost anything. It's the second lightest and second most abundant element in the observable universe. On Earth it's extracted from natural gas deposits.",uses:["Balloons & blimps","MRI scanners","Welding shielding gas","Cryogenics","Fiber optic manufacturing"],fact:"Helium was discovered on the Sun before it was found on Earth — its name comes from Helios, the Greek god of the Sun."},
+  {z:3,sym:"Li",name:"Lithium",mass:"6.941",cat:"alkali",col:1,row:2,phase:"Solid",melt:180,boil:1347,density:0.534,shells:[2,1],electrons:3,protons:3,neutrons:4,discovered:"1817",by:"Johan August Arfwedson",tagline:"The metal powering our modern world",desc:"Lithium is the lightest metal and the lightest solid element under standard conditions. It's soft enough to cut with a knife and floats on water — though it reacts violently with it. The global demand for lithium has surged due to its use in batteries.",uses:["Lithium-ion batteries","Psychiatric medication","Glass & ceramics","Lubricating greases","Nuclear reactors"],fact:"If you put lithium in water, it fizzes. If you put enough of it in, it can catch fire — but it's so light it floats the whole time it burns."},
+  {z:4,sym:"Be",name:"Beryllium",mass:"9.012",cat:"alkaline",col:2,row:2,phase:"Solid",melt:1287,boil:2469,density:1.85,shells:[2,2],electrons:4,protons:4,neutrons:5,discovered:"1798",by:"Louis-Nicolas Vauquelin",tagline:"Stiff, light, and surprisingly toxic",desc:"Beryllium is a remarkably stiff and light metal with an unusually high melting point for its weight. It's transparent to X-rays and has a very low density. Unfortunately, beryllium dust is highly toxic and can cause a chronic lung disease called berylliosis.",uses:["Aerospace alloys","X-ray windows","Nuclear reactor components","Gyroscopes","Gemstones (emerald, aquamarine)"],fact:"Emeralds and aquamarines are both forms of beryl (beryllium aluminum silicate) — the element was named after the gemstone, not the other way around."},
+  {z:5,sym:"B",name:"Boron",mass:"10.81",cat:"metalloid",col:13,row:2,phase:"Solid",melt:2075,boil:4000,density:2.34,shells:[2,3],electrons:5,protons:5,neutrons:6,discovered:"1808",by:"Humphry Davy",tagline:"The hardest metalloid — found in borax and Pyrex",desc:"Boron is a hard, brittle metalloid that doesn't occur naturally in pure form. It's the fifth hardest element after diamond, cubic boron nitride, rhenium diboride, and boron carbide. It plays important roles in plant biology and materials science.",uses:["Pyrex glass","Cleaning products (borax)","Semiconductors","Nuclear shielding","Insecticides"],fact:"Boron is essential for plant growth — without it, plants can't transport sugars and their growth tips die, a condition called 'boron deficiency.'"},
+  {z:6,sym:"C",name:"Carbon",mass:"12.011",cat:"nonmetal",col:14,row:2,phase:"Solid",melt:3550,boil:4827,density:2.267,shells:[2,4],electrons:6,protons:6,neutrons:6,discovered:"Ancient",by:"Known to ancients",tagline:"The backbone of all life on Earth",desc:"Carbon is the basis of all known life. It can form four bonds simultaneously, allowing it to create the complex molecules needed for biology. Pure carbon exists in wildly different forms: soft graphite, hard diamond, and the revolutionary fullerenes and graphene.",uses:["Steel production","Fuel (coal, oil, gas)","Plastics & polymers","Graphite pencils","Carbon fiber composites"],fact:"A diamond is just carbon atoms arranged in a crystal lattice — essentially the same atoms as the graphite in your pencil, just in a different structure."},
+  {z:7,sym:"N",name:"Nitrogen",mass:"14.007",cat:"nonmetal",col:15,row:2,phase:"Gas",melt:-210,boil:-196,density:0.00125,shells:[2,5],electrons:7,protons:7,neutrons:7,discovered:"1772",by:"Daniel Rutherford",tagline:"78% of the air you breathe",desc:"Nitrogen makes up 78% of Earth's atmosphere as N₂ gas. The N≡N triple bond is one of the strongest bonds in chemistry, making nitrogen gas very unreactive at room temperature. However, nitrogen compounds are essential for life and explosives alike.",uses:["Fertilizers","Liquid nitrogen refrigerant","Food packaging (inert atmosphere)","Explosives (TNT, gunpowder)","Making ammonia"],fact:"The Haber process, which turns nitrogen into ammonia for fertilizer, is arguably the most important chemical reaction in history — it enabled the food production needed for Earth's population to grow from 1.6 to 8 billion people."},
+  {z:8,sym:"O",name:"Oxygen",mass:"15.999",cat:"nonmetal",col:16,row:2,phase:"Gas",melt:-218,boil:-183,density:0.00143,shells:[2,6],electrons:8,protons:8,neutrons:8,discovered:"1774",by:"Carl Wilhelm Scheele",tagline:"The element that makes fire and life possible",desc:"Oxygen is a highly reactive nonmetal that constitutes 21% of Earth's atmosphere and is essential for aerobic life. It's the third most abundant element in the universe and the most abundant element in Earth's crust by mass.",uses:["Respiration (medical O₂)","Combustion support","Steel making","Rocket propellant","Water treatment"],fact:"Liquid oxygen is pale blue and strongly magnetic — it will visibly cling to a magnet. Room-temperature oxygen is invisible, but cool it enough and you can see it."},
+  {z:9,sym:"F",name:"Fluorine",mass:"18.998",cat:"halogen",col:17,row:2,phase:"Gas",melt:-220,boil:-188,density:0.00170,shells:[2,7],electrons:9,protons:9,neutrons:10,discovered:"1886",by:"Henri Moissan",tagline:"The most reactive and electronegative element",desc:"Fluorine is the most reactive of all elements — it will react with almost every substance including glass, most metals, and even noble gases like xenon. Handling it is extremely dangerous, and it was notoriously difficult to isolate, injuring or killing many chemists who tried.",uses:["Toothpaste (fluoride)","Teflon (PTFE)","Refrigerants (Freons)","Uranium enrichment","Etching glass"],fact:"Fluorine is so reactive that it reacts with glass, which is why it must be stored in special containers. Even water burns in a stream of fluorine gas."},
+  {z:10,sym:"Ne",name:"Neon",mass:"20.180",cat:"noble",col:18,row:2,phase:"Gas",melt:-249,boil:-246,density:0.000900,shells:[2,8],electrons:10,protons:10,neutrons:10,discovered:"1898",by:"William Ramsay",tagline:"The iconic red glow of city nights",desc:"Neon is a noble gas that glows a distinctive red-orange when electricity passes through it. Despite being the fifth most abundant element in the universe, it's only the 0.0018% of Earth's atmosphere, making it rare and valuable.",uses:["Neon signs & lighting","Lasers","Cryogenic refrigerant","High-voltage indicators","Television tubes"],fact:"Neon signs don't actually contain just neon — different gases create different colors. Only the red-orange ones are true neon; blue signs use argon, and others use mercury vapor."},
+  {z:11,sym:"Na",name:"Sodium",mass:"22.990",cat:"alkali",col:1,row:3,phase:"Solid",melt:98,boil:883,density:0.97,shells:[2,8,1],electrons:11,protons:11,neutrons:12,discovered:"1807",by:"Humphry Davy",tagline:"The metal that explodes in water and flavors your food",desc:"Sodium is a soft, silvery alkali metal that reacts explosively with water and violently with air. In the form of sodium chloride (table salt), it's essential for life and has been one of the most valuable substances in human history.",uses:["Table salt (NaCl)","Street lighting (sodium vapor)","Soap making","Nuclear reactors (coolant)","Food preservation"],fact:"The word 'salary' comes from the Latin 'salarium,' meaning salt payment — Roman soldiers were sometimes paid in salt because it was so valuable for food preservation."},
+  {z:12,sym:"Mg",name:"Magnesium",mass:"24.305",cat:"alkaline",col:2,row:3,phase:"Solid",melt:650,boil:1090,density:1.74,shells:[2,8,2],electrons:12,protons:12,neutrons:12,discovered:"1755",by:"Joseph Black",tagline:"Burns brilliantly white and keeps plants alive",desc:"Magnesium is a lightweight, strong metal that burns with an intensely bright white flame — so bright it was used in early camera flash bulbs and fireworks. It's also central to plant biology as the core atom of chlorophyll.",uses:["Lightweight alloys (aircraft, cars)","Fireworks & flares","Antacids","Dietary supplements","Photography flash"],fact:"Magnesium is the central atom in chlorophyll — every green plant on Earth owes its color to magnesium. Without it, photosynthesis would be impossible."},
+  {z:13,sym:"Al",name:"Aluminum",mass:"26.982",cat:"post",col:13,row:3,phase:"Solid",melt:660,boil:2519,density:2.70,shells:[2,8,3],electrons:13,protons:13,neutrons:14,discovered:"1825",by:"Hans Christian Ørsted",tagline:"The metal that was once more precious than gold",desc:"Aluminum is the most abundant metal in Earth's crust and the third most abundant element overall. Until the late 1800s it was extremely expensive to produce — the Washington Monument's tip was capped with aluminum as a luxury material. Modern electrolysis made it cheap.",uses:["Aircraft & vehicles","Packaging (cans, foil)","Construction","Electrical wiring","Kitchen cookware"],fact:"In the 1800s, aluminum was more valuable than gold. Napoleon III served his most honored guests with aluminum utensils while less important guests had to use gold ones."},
+  {z:14,sym:"Si",name:"Silicon",mass:"28.086",cat:"metalloid",col:14,row:3,phase:"Solid",melt:1414,boil:3265,density:2.33,shells:[2,8,4],electrons:14,protons:14,neutrons:14,discovered:"1824",by:"Jöns Jacob Berzelius",tagline:"The element that built the digital age",desc:"Silicon is a metalloid that is the foundation of modern electronics. It's a semiconductor — midway between a conductor and an insulator — which makes it ideal for transistors and integrated circuits. Silicon is also the second most abundant element in Earth's crust.",uses:["Computer chips & transistors","Solar cells","Glass & ceramics","Silicone rubber","Sand & concrete (SiO₂)"],fact:"The entire Internet runs on silicon — a modern computer chip the size of your fingernail can contain billions of transistors made from silicon."},
+  {z:15,sym:"P",name:"Phosphorus",mass:"30.974",cat:"nonmetal",col:15,row:3,phase:"Solid",melt:44,boil:280,density:1.82,shells:[2,8,5],electrons:15,protons:15,neutrons:16,discovered:"1669",by:"Hennig Brand",tagline:"Glows in the dark and vital for DNA",desc:"Phosphorus was the first element to be discovered by a recognizably scientific process — Hennig Brand isolated it from urine in 1669. It exists in several allotropic forms: white phosphorus is dangerously reactive and glows in the dark, while red phosphorus is stable.",uses:["Fertilizers","Matches","DNA & RNA (backbone)","Detergents","Pesticides"],fact:"White phosphorus glows in the dark due to a slow oxidation reaction — this phenomenon was called 'phosphorescence' and later gave that word to all glow-in-the-dark materials, even though most don't involve phosphorus."},
+  {z:16,sym:"S",name:"Sulfur",mass:"32.06",cat:"nonmetal",col:16,row:3,phase:"Solid",melt:113,boil:445,density:2.07,shells:[2,8,6],electrons:16,protons:16,neutrons:16,discovered:"Ancient",by:"Known to ancients",tagline:"The brimstone of the Bible, essential for proteins",desc:"Sulfur is a bright yellow solid that has been known since ancient times as 'brimstone.' It's essential for life as a component of several amino acids. Sulfur has a distinctive smell when burned — the rotten egg smell of hydrogen sulfide is one of the most recognizable odors.",uses:["Sulfuric acid production","Fertilizers","Rubber vulcanization","Fungicides","Gunpowder"],fact:"The smell of rotten eggs is hydrogen sulfide (H₂S), a sulfur compound. Humans can detect it at concentrations as low as 1 part per billion — one of our most sensitive smell receptors."},
+  {z:17,sym:"Cl",name:"Chlorine",mass:"35.45",cat:"halogen",col:17,row:3,phase:"Gas",melt:-101,boil:-34,density:0.00321,shells:[2,8,7],electrons:17,protons:17,neutrons:18,discovered:"1774",by:"Carl Wilhelm Scheele",tagline:"Purifies water and makes PVC",desc:"Chlorine is a yellow-green gas with a pungent, suffocating odor. It's one of the most widely produced chemicals — essential for water purification, PVC plastic, and countless other applications. As a pure element it's highly toxic and was used as a chemical weapon in WWI.",uses:["Water purification","PVC plastic","Bleach","Paper & textile production","Disinfectants"],fact:"Chlorine was the first chemical weapon used in WWI when Germany released 168 tons of it at the Second Battle of Ypres in 1915. Its yellow-green color and choking smell warned soldiers of its approach — but by then it was too late."},
+  {z:18,sym:"Ar",name:"Argon",mass:"39.948",cat:"noble",col:18,row:3,phase:"Gas",melt:-189,boil:-186,density:0.00178,shells:[2,8,8],electrons:18,protons:18,neutrons:22,discovered:"1894",by:"Lord Rayleigh",tagline:"The third most abundant gas in Earth's atmosphere",desc:"Argon makes up 0.93% of Earth's atmosphere, making it the third most abundant gas after nitrogen and oxygen. It's a noble gas that forms virtually no chemical compounds. Its inertness makes it ideal as a protective atmosphere for various industrial processes.",uses:["Light bulb filling","Welding shielding gas","Wine preservation","Scuba diving (dry suits)","Museum preservation"],fact:"Argon makes up almost 1% of every breath you take — you've inhaled millions of argon atoms that were breathed by Caesar, Cleopatra, and every other person in history."},
+  {z:19,sym:"K",name:"Potassium",mass:"39.098",cat:"alkali",col:1,row:4,phase:"Solid",melt:63,boil:759,density:0.86,shells:[2,8,8,1],electrons:19,protons:19,neutrons:20,discovered:"1807",by:"Humphry Davy",tagline:"Essential for nerve signals in every living cell",desc:"Potassium is a soft, silvery alkali metal that reacts vigorously with water, producing hydrogen gas that often ignites. Inside living cells, potassium ions are crucial for nerve impulses, heart function, and maintaining proper fluid balance. The symbol K comes from the Latin 'kalium.'",uses:["Fertilizers","Soap making (KOH)","Food preservation","Medical IV fluids","Gunpowder"],fact:"Potassium is naturally radioactive — about 0.012% of all potassium is ⁴⁰K, which decays and makes a small contribution to your body's radiation. You are very slightly radioactive because of your potassium."},
+  {z:20,sym:"Ca",name:"Calcium",mass:"40.078",cat:"alkaline",col:2,row:4,phase:"Solid",melt:842,boil:1484,density:1.55,shells:[2,8,8,2],electrons:20,protons:20,neutrons:20,discovered:"1808",by:"Humphry Davy",tagline:"Builds your bones and holds buildings together",desc:"Calcium is the most abundant metal in the human body and the fifth most abundant element in Earth's crust. Your bones and teeth are primarily calcium phosphate. As limestone and cement, calcium compounds have been foundational building materials for thousands of years.",uses:["Bone & teeth structure","Concrete & cement","Dairy products","Antacids","Steel production"],fact:"Your skeleton contains about 1 kilogram of calcium — and it's completely replaced every 7-10 years through a constant process of bone breakdown and rebuilding."},
+  {z:21,sym:"Sc",name:"Scandium",mass:"44.956",cat:"transition",col:3,row:4,phase:"Solid",melt:1541,boil:2836,density:2.99,shells:[2,8,9,2],electrons:21,protons:21,neutrons:24,discovered:"1879",by:"Lars Fredrik Nilson",tagline:"The rare metal that makes aluminum stronger",desc:"Scandium is a rare, silvery-white transition metal that was predicted by Mendeleev before it was discovered. Adding small amounts to aluminum creates high-performance alloys used in aerospace and sports equipment.",uses:["High-performance aluminum alloys","Metal halide lamps","Aerospace components","Baseball bats","Lacrosse sticks"],fact:"Scandium was predicted by Mendeleev as 'eka-boron' before it was discovered — when Nilson found it in 1879, its properties matched Mendeleev's predictions almost perfectly."},
+  {z:22,sym:"Ti",name:"Titanium",mass:"47.867",cat:"transition",col:4,row:4,phase:"Solid",melt:1668,boil:3287,density:4.51,shells:[2,8,10,2],electrons:22,protons:22,neutrons:26,discovered:"1791",by:"William Gregor",tagline:"Strong as steel, light as aluminum, biocompatible",desc:"Titanium has the highest strength-to-density ratio of any metallic element. It's as strong as steel but 45% lighter, highly corrosion resistant, and biocompatible with the human body. These properties make it invaluable in aerospace and medicine.",uses:["Aircraft & spacecraft","Medical implants (hip replacements)","Paint (TiO₂ pigment)","Sporting goods","Jewelry"],fact:"Titanium is so biocompatible that your body won't reject it — bone cells will actually grow into and around titanium implants, creating a permanent bond between metal and bone."},
+  {z:23,sym:"V",name:"Vanadium",mass:"50.942",cat:"transition",col:5,row:4,phase:"Solid",melt:1910,boil:3407,density:6.0,shells:[2,8,11,2],electrons:23,protons:23,neutrons:28,discovered:"1830",by:"Nils Gabriel Sefström",tagline:"Steel's secret ingredient for extra toughness",desc:"Vanadium is a hard, silvery-gray metal that's primarily used to strengthen steel. Even small amounts of vanadium dramatically increase steel's toughness and resistance to wear. The element is named after the Norse goddess Vanadis (Freya).",uses:["High-strength steel alloys","Vanadium redox batteries","Catalysts","Titanium alloys","Tool steels"],fact:"Vanadium was discovered twice — first by Andrés Manuel del Río in 1801, who was then convinced he was wrong; and then rediscovered by Nils Gabriel Sefström in 1830."},
+  {z:24,sym:"Cr",name:"Chromium",mass:"51.996",cat:"transition",col:6,row:4,phase:"Solid",melt:1907,boil:2671,density:7.15,shells:[2,8,13,1],electrons:24,protons:24,neutrons:28,discovered:"1797",by:"Louis Nicolas Vauquelin",tagline:"The shiny metal that makes stainless steel and rubies red",desc:"Chromium is a hard, lustrous metal that takes a brilliant polish and is highly resistant to corrosion. It's what makes stainless steel stainless and gives rubies and emeralds their colors. The name comes from the Greek 'chroma' meaning color.",uses:["Stainless steel","Chrome plating","Leather tanning","Pigments (chrome yellow)","Wood preservation"],fact:"Rubies and emeralds both get their colors from chromium — rubies get their red color from trace amounts of Cr³⁺ replacing aluminum, and emeralds get their green from similar chromium substitution."},
+  {z:25,sym:"Mn",name:"Manganese",mass:"54.938",cat:"transition",col:7,row:4,phase:"Solid",melt:1246,boil:2061,density:7.43,shells:[2,8,13,2],electrons:25,protons:25,neutrons:30,discovered:"1774",by:"Carl Wilhelm Scheele",tagline:"The steel hardener found in every AA battery",desc:"Manganese is a gray-white metal that is too brittle to be used alone but is crucial as a steel additive. Nearly 90% of all manganese mined is used in steelmaking. It's also a key component in the chemistry of photosynthesis in plants.",uses:["Steel production","Batteries (MnO₂)","Aluminum alloy cans","Pigments","Water purification"],fact:"The manganese nodules scattered on the ocean floor contain vast quantities of manganese, cobalt, and nickel — these potato-sized rocks could be a major source of future metal supply."},
+  {z:26,sym:"Fe",name:"Iron",mass:"55.845",cat:"transition",col:8,row:4,phase:"Solid",melt:1538,boil:2861,density:7.87,shells:[2,8,14,2],electrons:26,protons:26,neutrons:30,discovered:"Ancient",by:"Known to ancients",tagline:"The element that defined human civilization",desc:"Iron is the most used metal in the world, accounting for about 95% of all metal production. Earth's core is mostly iron and nickel. It's the defining material of human history — the Iron Age — and remains the backbone of modern infrastructure through steel.",uses:["Steel & construction","Engines & machinery","Magnets","Hemoglobin (blood)","Cast iron cookware"],fact:"The iron in your blood was forged in a dying star. When stars larger than our Sun explode as supernovae, they create heavy elements like iron, which scattered through space to eventually form our solar system."},
+  {z:27,sym:"Co",name:"Cobalt",mass:"58.933",cat:"transition",col:9,row:4,phase:"Solid",melt:1495,boil:2927,density:8.90,shells:[2,8,15,2],electrons:27,protons:27,neutrons:32,discovered:"1735",by:"Georg Brandt",tagline:"Vivid blue pigments and lithium battery partner",desc:"Cobalt is a hard, bluish-gray metal that has been used for its beautiful blue color in glass and ceramics since ancient Egypt. Today it's crucial in rechargeable batteries, superalloys for jet engines, and as a vitamin (B12 contains cobalt).",uses:["Lithium-ion batteries","Blue pigments (cobalt blue)","Jet engine superalloys","Vitamin B12","Magnets"],fact:"Vitamin B12 — cyanocobalamin — is the only vitamin that contains a metal atom. That metal is cobalt, which is why a B12 deficiency affects nerve function and blood cells."},
+  {z:28,sym:"Ni",name:"Nickel",mass:"58.693",cat:"transition",col:10,row:4,phase:"Solid",melt:1455,boil:2913,density:8.91,shells:[2,8,16,2],electrons:28,protons:28,neutrons:30,discovered:"1751",by:"Axel Fredrik Cronstedt",tagline:"Coins, stainless steel, and catalysts",desc:"Nickel is a hard, silvery-white metal with a slight golden tinge. It's highly corrosion resistant and can be polished to a bright shine. Nickel is one of the few elements that is magnetic at room temperature and is used in many alloys.",uses:["Stainless steel","Coins","Rechargeable batteries","Catalysts","Plating & coatings"],fact:"The US five-cent coin is called a 'nickel' but only contains 25% nickel — the rest is copper. The coin got its name from the nickel-copper alloy called 'German silver' used in earlier coins."},
+  {z:29,sym:"Cu",name:"Copper",mass:"63.546",cat:"transition",col:11,row:4,phase:"Solid",melt:1085,boil:2562,density:8.96,shells:[2,8,18,1],electrons:29,protons:29,neutrons:34,discovered:"Ancient",by:"Known to ancients",tagline:"The metal that wired civilization",desc:"Copper is one of the few metallic elements that appear in nature in directly usable form, and was the first metal used by humans. Its excellent electrical conductivity makes it the go-to material for electrical wiring. It's also antimicrobial, slowly killing bacteria on its surface.",uses:["Electrical wiring","Plumbing pipes","Alloys (bronze, brass)","Electronics","Coins"],fact:"Copper is naturally antimicrobial — bacteria placed on a copper surface die within hours. Ancient sailors lined their ship hulls with copper to prevent barnacle growth, and hospitals are now using copper surfaces to reduce infections."},
+  {z:30,sym:"Zn",name:"Zinc",mass:"65.38",cat:"transition",col:12,row:4,phase:"Solid",melt:420,boil:907,density:7.13,shells:[2,8,18,2],electrons:30,protons:30,neutrons:35,discovered:"1746",by:"Andreas Marggraf",tagline:"Galvanizes steel and keeps us healthy",desc:"Zinc is a bluish-white metal that is essential for life, playing a role in hundreds of enzyme reactions. It's the fourth most widely used metal globally, primarily as a protective coating for steel (galvanizing). Zinc also has antiviral properties.",uses:["Galvanizing (rust-proofing)","Brass alloy","Dietary supplements","Sunscreen (ZnO)","Batteries"],fact:"Zinc deficiency is one of the most common nutritional deficiencies worldwide, affecting about 2 billion people. It impairs immune function, wound healing, and taste sensation."},
+  {z:31,sym:"Ga",name:"Gallium",mass:"69.723",cat:"post",col:13,row:4,phase:"Solid",melt:30,boil:2204,density:5.91,shells:[2,8,18,3],electrons:31,protons:31,neutrons:39,discovered:"1875",by:"Paul Emile Lecoq de Boisbaudran",tagline:"The metal that melts in your hand",desc:"Gallium is remarkable for its very low melting point — just 29.8°C (85.6°F). A solid gallium bar will melt in your hand from body heat. It's also unusual in that, like water, it expands when it freezes. Gallium is essential in modern electronics.",uses:["LEDs & blue lasers","Semiconductors (GaAs)","Thermometers","Solar cells","Pharmaceutical research"],fact:"Gallium metal will melt in your hand but not in a warm room — its melting point of 29.8°C is slightly below body temperature. It's a popular element for pranks involving fake solid-looking objects that turn to liquid when touched."},
+  {z:32,sym:"Ge",name:"Germanium",mass:"72.630",cat:"metalloid",col:14,row:4,phase:"Solid",melt:938,boil:2833,density:5.32,shells:[2,8,18,4],electrons:32,protons:32,neutrons:41,discovered:"1886",by:"Clemens Winkler",tagline:"Predicted by Mendeleev before its discovery",desc:"Germanium was predicted by Mendeleev as 'eka-silicon' years before Winkler discovered it in 1886. Its properties matched the prediction so precisely that it became a triumph of the periodic table. Like silicon, germanium is a semiconductor used in electronics.",uses:["Fiber optic cables","Infrared optics","Transistors (early computers)","Solar cells","Night-vision equipment"],fact:"Germanium's discovery in 1886 was the strongest proof of Mendeleev's periodic table — he had predicted its properties in 1871, and when the element was found, every property matched within experimental error."},
+  {z:33,sym:"As",name:"Arsenic",mass:"74.922",cat:"metalloid",col:15,row:4,phase:"Solid",melt:816,boil:614,density:5.73,shells:[2,8,18,5],electrons:33,protons:33,neutrons:42,discovered:"1250",by:"Albertus Magnus",tagline:"The poison of kings and medieval medicine",desc:"Arsenic is a notoriously toxic metalloid that was historically used as a poison — so common in Victorian-era murders that it was called 'inheritance powder.' Paradoxically, arsenic compounds were also used as medicines, and small amounts are now known to be essential nutrients.",uses:["Semiconductors (GaAs)","Wood preservative (legacy)","Glass manufacturing","Pesticides (legacy)","Cancer treatment (arsenic trioxide)"],fact:"Arsenic was used to treat syphilis for centuries — the first modern chemotherapy drug, Salvarsan, developed by Paul Ehrlich in 1909, was an arsenic compound."},
+  {z:34,sym:"Se",name:"Selenium",mass:"78.971",cat:"nonmetal",col:16,row:4,phase:"Solid",melt:221,boil:685,density:4.81,shells:[2,8,18,6],electrons:34,protons:34,neutrons:45,discovered:"1817",by:"Jöns Jacob Berzelius",tagline:"The photoconductor that invented the photocopier",desc:"Selenium is a nonmetal that exists in several allotropic forms and is famous for its photoconductivity — it conducts electricity much better in light than in darkness. This property was key to the invention of photocopy machines. It's also an essential trace element.",uses:["Glass decolorizing","Photocopier drums (historical)","Solar cells","Dietary supplements","Pigments (cadmium selenium red)"],fact:"The first commercial photocopier (the Xerox 914, 1959) used selenium-coated drums. Selenium's conductivity increases dramatically when exposed to light, allowing it to create the static charge patterns that attract toner."},
+  {z:35,sym:"Br",name:"Bromine",mass:"79.904",cat:"halogen",col:17,row:4,phase:"Liquid",melt:-7,boil:59,density:3.12,shells:[2,8,18,7],electrons:35,protons:35,neutrons:45,discovered:"1826",by:"Antoine Jérôme Balard",tagline:"One of only two liquid elements at room temperature",desc:"Bromine is one of only two elements that are liquid at room temperature (along with mercury). It's a reddish-brown, volatile liquid with a strong, unpleasant smell — its name comes from the Greek 'bromos' meaning stench.",uses:["Flame retardants","Photography (silver bromide)","Water purification","Pharmaceuticals","Dyes"],fact:"Bromine's famous purple-red dye, Tyrian purple, was the most expensive pigment in the ancient world — it took 12,000 sea snails to produce enough dye for a single Roman toga, making it worth more than gold by weight."},
+  {z:36,sym:"Kr",name:"Krypton",mass:"83.798",cat:"noble",col:18,row:4,phase:"Gas",melt:-157,boil:-153,density:0.00374,shells:[2,8,18,8],electrons:36,protons:36,neutrons:48,discovered:"1898",by:"William Ramsay",tagline:"The noble gas of fluorescent lights and lasers",desc:"Krypton is a noble gas that was thought to be completely inert until 1962 when the first noble gas compound (not krypton, but xenon) was made. Krypton difluoride was later synthesized. Despite its Superman associations, krypton is quite useful.",uses:["Fluorescent lights","Flashtubes in cameras","Lasers","Double-pane window insulation","Former definition of the meter"],fact:"From 1960 to 1983, the meter was officially defined as 1,650,763.73 wavelengths of the orange-red emission line of krypton-86. The meter has since been redefined in terms of the speed of light."},
+  {z:37,sym:"Rb",name:"Rubidium",mass:"85.468",cat:"alkali",col:1,row:5,phase:"Solid",melt:39,boil:688,density:1.53,shells:[2,8,18,8,1],electrons:37,protons:37,neutrons:48,discovered:"1861",by:"Robert Bunsen",tagline:"The ultra-precise atomic clock element",desc:"Rubidium is a soft, silvery alkali metal that catches fire spontaneously in air and reacts violently with water. It's used in atomic clocks and in creating Bose-Einstein condensates — the fifth state of matter where atoms cooled to nearly absolute zero behave as a single quantum entity.",uses:["Atomic clocks","Bose-Einstein condensate research","Fireworks (violet/red color)","Photoelectric cells","GPS satellites"],fact:"Rubidium atomic clocks are accurate to within one second in 300 years. They're used in GPS satellites — without them, your phone's GPS would drift about 10 km per day."},
+  {z:38,sym:"Sr",name:"Strontium",mass:"87.62",cat:"alkaline",col:2,row:5,phase:"Solid",melt:777,boil:1382,density:2.64,shells:[2,8,18,8,2],electrons:38,protons:38,neutrons:50,discovered:"1790",by:"Adair Crawford",tagline:"The element behind fireworks' brilliant reds",desc:"Strontium is an alkaline earth metal that produces a beautiful crimson flame when burned, making it essential in fireworks and flares. The radioactive isotope strontium-90 is a dangerous nuclear fallout product because the body mistakes it for calcium and deposits it in bones.",uses:["Fireworks (red color)","Flares","Ferrite magnets","Toothpaste for sensitive teeth","Nuclear medicine"],fact:"Strontium-90 from nuclear weapons testing in the 1950s can still be found in the teeth of people born before 1963 — it's used by forensic scientists to estimate the age of unidentified remains."},
+  {z:39,sym:"Y",name:"Yttrium",mass:"88.906",cat:"transition",col:3,row:5,phase:"Solid",melt:1522,boil:3345,density:4.47,shells:[2,8,18,9,2],electrons:39,protons:39,neutrons:50,discovered:"1794",by:"Johan Gadolin",tagline:"The element behind red pixels in your screen",desc:"Yttrium is a silvery metal that is rare but widely used in modern technology. The red color in older CRT television screens came from yttrium orthovanadate phosphor. It's also used in superconductors and high-performance lasers.",uses:["TV phosphors (red color)","Superconductors (YBCO)","YAG lasers","Camera lenses","LED lighting"],fact:"Yttrium, ytterbium, terbium, and erbium are all named after the same Swedish village — Ytterby — where a mineral containing all four elements was first discovered."},
+  {z:40,sym:"Zr",name:"Zirconium",mass:"91.224",cat:"transition",col:4,row:5,phase:"Solid",melt:1855,boil:4409,density:6.52,shells:[2,8,18,10,2],electrons:40,protons:40,neutrons:51,discovered:"1789",by:"Martin Heinrich Klaproth",tagline:"The nuclear fuel rod casing",desc:"Zirconium is a lustrous, gray-white metal that is exceptionally corrosion resistant. Its key property in nuclear applications is that it has a very low neutron absorption cross-section, meaning it won't interfere with the nuclear reaction when used as fuel rod cladding.",uses:["Nuclear fuel rod cladding","Zirconium dioxide (cubic zirconia)","Surgical instruments","High-temperature ceramics","Chemical processing equipment"],fact:"Cubic zirconia — the diamond simulant used in jewelry — is zirconium dioxide (ZrO₂), not to be confused with zircon (ZrSiO₄), a natural gemstone."},
+  {z:41,sym:"Nb",name:"Niobium",mass:"92.906",cat:"transition",col:5,row:5,phase:"Solid",melt:2477,boil:4744,density:8.57,shells:[2,8,18,12,1],electrons:41,protons:41,neutrons:52,discovered:"1801",by:"Charles Hatchett",tagline:"The superconductor in MRI machines",desc:"Niobium is a soft, grey, ductile metal that becomes superconducting at very low temperatures. When alloyed with tin, it forms niobium-tin, one of the most useful superconducting materials, used in MRI machines and particle accelerators.",uses:["High-strength steel alloys","MRI machine magnets","Particle accelerators","Jet engine superalloys","Superconducting magnets"],fact:"Almost all niobium produced goes into making high-strength low-alloy steel — adding just 0.1% niobium can double the yield strength of steel, making it possible to build lighter structures without sacrificing strength."},
+  {z:42,sym:"Mo",name:"Molybdenum",mass:"95.96",cat:"transition",col:6,row:5,phase:"Solid",melt:2623,boil:4639,density:10.22,shells:[2,8,18,13,1],electrons:42,protons:42,neutrons:54,discovered:"1781",by:"Carl Wilhelm Scheele",tagline:"The high-performance steel additive",desc:"Molybdenum is a hard, silvery metal with one of the highest melting points of all elements. It's primarily used to make high-strength steels and superalloys that retain their strength at high temperatures. It's also essential as a micronutrient for all living organisms.",uses:["Steel alloys","Superalloys for jet engines","Lubricants (MoS₂)","Catalysts","Fertilizers (trace amounts)"],fact:"Molybdenum is an essential nutrient for virtually all life forms. The enzyme nitrogenase, which bacteria use to convert atmospheric nitrogen into ammonia (nitrogen fixation), requires molybdenum as a cofactor."},
+  {z:43,sym:"Tc",name:"Technetium",mass:"[98]",cat:"transition",col:7,row:5,phase:"Solid",melt:2157,boil:4265,density:11.5,shells:[2,8,18,13,2],electrons:43,protons:43,neutrons:55,discovered:"1937",by:"Carlo Perrier & Emilio Segrè",tagline:"The first artificially created element",desc:"Technetium was the first element to be produced synthetically. It was predicted by Mendeleev but never found in nature because all its isotopes are radioactive and decay relatively quickly. All technetium on Earth today was produced artificially or is the decay product of uranium.",uses:["Nuclear medicine (Tc-99m)","Radioactive tracers","Corrosion inhibitor research","Scientific research"],fact:"Technetium-99m is the most widely used medical imaging radioisotope in the world — about 40 million medical scans per year use it. It has a half-life of just 6 hours, making it medically useful but short-lived."},
+  {z:44,sym:"Ru",name:"Ruthenium",mass:"101.07",cat:"transition",col:8,row:5,phase:"Solid",melt:2334,boil:4150,density:12.37,shells:[2,8,18,15,1],electrons:44,protons:44,neutrons:57,discovered:"1844",by:"Karl Ernst Claus",tagline:"The platinum group metal in hard drives",desc:"Ruthenium is a rare, hard, lustrous silvery-white metal belonging to the platinum group. It's primarily used as a hardener for platinum and palladium alloys and plays a critical role in the recording layer of hard disk drives.",uses:["Hard disk drives","Platinum alloy hardening","Electrical contacts","Chemical catalysts","Fountain pen nibs"],fact:"The tiny bit of ruthenium in a hard disk drive's recording layer is crucial for data density — ruthenium allows the magnetic recording layer to be made thinner, allowing more data per square inch."},
+  {z:45,sym:"Rh",name:"Rhodium",mass:"102.91",cat:"transition",col:9,row:5,phase:"Solid",melt:1964,boil:3695,density:12.41,shells:[2,8,18,16,1],electrons:45,protons:45,neutrons:58,discovered:"1803",by:"William Hyde Wollaston",tagline:"The rarest and most expensive precious metal",desc:"Rhodium is an extremely rare, silvery-white metal and currently one of the most expensive naturally occurring elements. It's primarily used in catalytic converters, where it converts harmful NOx gases from car exhaust into nitrogen and oxygen.",uses:["Catalytic converters (NOx reduction)","Jewelry plating (white gold)","Electrical contacts","Thermocouples","Glass industry"],fact:"Rhodium is so rare that total world production is only about 30 tons per year — compare this to gold at 3,300 tons or platinum at 190 tons. A single ounce of rhodium can cost more than $10,000."},
+  {z:46,sym:"Pd",name:"Palladium",mass:"106.42",cat:"transition",col:10,row:5,phase:"Solid",melt:1555,boil:2963,density:12.02,shells:[2,8,18,18,0],electrons:46,protons:46,neutrons:60,discovered:"1803",by:"William Hyde Wollaston",tagline:"Absorbs 900 times its volume in hydrogen",desc:"Palladium is a rare, lustrous silvery-white metal in the platinum group. It's remarkable for its ability to absorb up to 900 times its own volume of hydrogen gas at room temperature. This property has sparked interest in hydrogen storage for fuel cells.",uses:["Catalytic converters","Electronics (capacitors)","Jewelry","Hydrogen purification","Dental alloys"],fact:"Palladium can absorb so much hydrogen that it swells noticeably — a palladium bar can absorb 900 times its own volume of hydrogen, expanding in the process. This hydrogen sponge property makes it useful for purifying hydrogen gas."},
+  {z:47,sym:"Ag",name:"Silver",mass:"107.87",cat:"transition",col:11,row:5,phase:"Solid",melt:962,boil:2162,density:10.50,shells:[2,8,18,18,1],electrons:47,protons:47,neutrons:61,discovered:"Ancient",by:"Known to ancients",tagline:"The most electrically conductive metal on Earth",desc:"Silver has the highest electrical and thermal conductivity of all metals. It's also the most reflective element, reflecting about 95% of visible light. Silver has natural antimicrobial properties and has been used medicinally for thousands of years.",uses:["Photography (historical)","Jewelry & currency","Electrical contacts","Antimicrobial coatings","Solar panels","Mirrors"],fact:"Silver has the highest electrical conductivity of any element — even higher than copper. The only reason copper is used for most electrical wiring is that silver is too expensive, not because it's better at the job."},
+  {z:48,sym:"Cd",name:"Cadmium",mass:"112.41",cat:"transition",col:12,row:5,phase:"Solid",melt:321,boil:767,density:8.65,shells:[2,8,18,18,2],electrons:48,protons:48,neutrons:64,discovered:"1817",by:"Friedrich Strohmeyer",tagline:"Bright pigments and rechargeable batteries",desc:"Cadmium is a soft, bluish-white metal that is highly toxic and carcinogenic. Despite this, it has important industrial uses in batteries and pigments. Cadmium yellow and cadmium red are prized by artists for their brilliant, lightfast colors.",uses:["Nickel-cadmium batteries","Yellow & red pigments","Electroplating","Nuclear reactor control rods","Solar cells (CdTe)"],fact:"The Matisse-red and Van Gogh-yellow colors in many great paintings are cadmium pigments — their intense, lightfast colors made them favored by impressionist and modern painters, though we now know cadmium is toxic."},
+  {z:49,sym:"In",name:"Indium",mass:"114.82",cat:"post",col:13,row:5,phase:"Solid",melt:157,boil:2072,density:7.31,shells:[2,8,18,18,3],electrons:49,protons:49,neutrons:66,discovered:"1863",by:"Ferdinand Reich",tagline:"The element behind your touchscreen",desc:"Indium is a soft, silvery-white metal. When bent, it makes a high-pitched 'cry' — a screech caused by crystalline twinning. Its most important compound, indium tin oxide (ITO), is transparent and conducts electricity, making it essential for touchscreens and LCD displays.",uses:["Touchscreens (ITO film)","LCD displays","Thin-film solar cells","Solders & alloys","Semiconductors"],fact:"Every touchscreen on every smartphone uses indium — specifically indium tin oxide (ITO), which is both transparent and electrically conductive. Global smartphone production is a major driver of indium demand."},
+  {z:50,sym:"Sn",name:"Tin",mass:"118.71",cat:"post",col:14,row:5,phase:"Solid",melt:232,boil:2602,density:7.27,shells:[2,8,18,18,4],electrons:50,protons:50,neutrons:69,discovered:"Ancient",by:"Known to ancients",tagline:"The metal of cans and ancient bronze",desc:"Tin is a silvery metal that has been used for over 5,000 years. Alloyed with copper, it creates bronze, launching the Bronze Age of human civilization. Tin doesn't rust, making it perfect for coating steel in food cans. At very low temperatures, tin undergoes 'tin pest' — crumbling into a gray powder.",uses:["Tin cans (food packaging)","Solder","Bronze & pewter alloys","Window glass (float process)","Organotin compounds"],fact:"At temperatures below 13.2°C, tin metal slowly crumbles into a gray powder — a phenomenon called 'tin pest.' This may have contributed to Napoleon's army's defeat in Russia, as their tin-buttoned uniforms may have literally disintegrated in the cold."},
+  {z:51,sym:"Sb",name:"Antimony",mass:"121.76",cat:"metalloid",col:15,row:5,phase:"Solid",melt:631,boil:1587,density:6.69,shells:[2,8,18,18,5],electrons:51,protons:51,neutrons:71,discovered:"Ancient",by:"Known to ancients",tagline:"Ancient Egyptian eyeliner, modern flame retardant",desc:"Antimony is a lustrous gray metalloid known since antiquity. Kohl, the black eyeliner used in ancient Egypt, was often made from antimony sulfide. Today it's primarily used in flame retardants and lead-acid batteries.",uses:["Flame retardants","Lead batteries (hardener)","Semiconductors","Medicines (antiparasitic)","Pigments"],fact:"Ancient Egyptians used stibnite (antimony sulfide, Sb₂S₃) as eye makeup — the same black mineral that gives it the dark kohl color used around their eyes. It also had mild antiseptic properties."},
+  {z:52,sym:"Te",name:"Tellurium",mass:"127.60",cat:"metalloid",col:16,row:5,phase:"Solid",melt:450,boil:988,density:6.24,shells:[2,8,18,18,6],electrons:52,protons:52,neutrons:76,discovered:"1782",by:"Franz-Joseph Müller",tagline:"The rarest stable element and DVD layer",desc:"Tellurium is one of the rarest stable elements on Earth, rarer than gold. It's a silvery-white metalloid with semiconductor properties. Even in tiny amounts (nanograms), tellurium gives breath and sweat a powerful garlic-like odor that can persist for weeks.",uses:["DVD and Blu-ray recording layers","Solar cells (CdTe)","Thermoelectric devices","Steel additive","Phase-change memory chips"],fact:"If you absorb even a nanogram of tellurium, your breath will smell like garlic for weeks — the body converts it to dimethyl telluride, which is exhaled. Early tellurium miners were famous for their terrible breath."},
+  {z:53,sym:"I",name:"Iodine",mass:"126.90",cat:"halogen",col:17,row:5,phase:"Solid",melt:114,boil:184,density:4.93,shells:[2,8,18,18,7],electrons:53,protons:53,neutrons:74,discovered:"1811",by:"Bernard Courtois",tagline:"Thyroid-essential and the antiseptic in your medicine cabinet",desc:"Iodine is a lustrous, dark-gray solid that sublimates directly to a beautiful purple vapor when heated. It's essential for thyroid hormone production in humans and is added to table salt in many countries to prevent iodine deficiency disorders. It's also a widely used antiseptic.",uses:["Dietary iodine (thyroid health)","Antiseptic (iodine solution)","Photography","Water purification","Nuclear medicine (thyroid scans)"],fact:"Iodine deficiency is the world's leading preventable cause of intellectual disability — it affects fetal brain development. The addition of iodine to table salt, starting in the 1920s, is one of the most successful public health interventions in history."},
+  {z:54,sym:"Xe",name:"Xenon",mass:"131.29",cat:"noble",col:18,row:5,phase:"Gas",melt:-112,boil:-108,density:0.00589,shells:[2,8,18,18,8],electrons:54,protons:54,neutrons:77,discovered:"1898",by:"William Ramsay",tagline:"Ion thrusters and the world's best camera flash",desc:"Xenon is a rare, heavy noble gas that produces a brilliant white light when energized. Its most dramatic use is in ion thruster spacecraft propulsion. Xenon was the first noble gas to form a true chemical compound — xenon tetrafluoride — synthesized in 1962.",uses:["Ion thrusters (spacecraft)","High-intensity lamps (car headlights)","Medical anesthesia","Nuclear medicine","Flash lamps"],fact:"NASA's Dawn spacecraft, which visited the asteroid Vesta and the dwarf planet Ceres, used xenon ion thrusters — the spacecraft expelled xenon ions at 40 km/s to accelerate, achieving efficiency impossible with conventional rocket engines."},
+  {z:55,sym:"Cs",name:"Cesium",mass:"132.91",cat:"alkali",col:1,row:6,phase:"Solid",melt:29,boil:671,density:1.93,shells:[2,8,18,18,8,1],electrons:55,protons:55,neutrons:78,discovered:"1860",by:"Robert Bunsen",tagline:"The element that defines the second",desc:"Cesium is a soft, gold-colored alkali metal that is liquid near room temperature. Its most important use is in cesium atomic clocks, which are so precise that the second is officially defined as 9,192,631,770 oscillations of cesium-133 atoms.",uses:["Atomic clocks","Drilling fluids (cesium formate)","Ion propulsion","Medical cancer treatment","Photoelectric cells"],fact:"The international definition of one second is based on cesium: exactly 9,192,631,770 oscillations of the radiation corresponding to the transition between two hyperfine levels of the ground state of cesium-133."},
+  {z:56,sym:"Ba",name:"Barium",mass:"137.33",cat:"alkaline",col:2,row:6,phase:"Solid",melt:727,boil:1897,density:3.51,shells:[2,8,18,18,8,2],electrons:56,protons:56,neutrons:82,discovered:"1808",by:"Humphry Davy",tagline:"X-ray contrast agents and green fireworks",desc:"Barium is a soft, silvery alkaline earth metal. Its compounds are used as a white pigment and as an X-ray contrast medium — patients drink barium sulfate 'milkshake' before gastrointestinal X-rays because barium strongly absorbs X-rays. Barium compounds also produce green colors in fireworks.",uses:["X-ray contrast agent (BaSO₄)","Green fireworks & flares","Drilling mud (oil wells)","Paint pigment (BaSO₄ white)","Rat poison (BaCO₃)"],fact:"The 'barium meal' — drinking a white barium sulfate solution before X-rays — has been used since 1910 to image the digestive tract. Barium sulfate is so insoluble that despite barium's toxicity, the meal is completely safe."},
+  {z:57,sym:"La",name:"Lanthanum",mass:"138.91",cat:"lanthanide",col:3,row:9,phase:"Solid",melt:920,boil:3464,density:6.15,shells:[2,8,18,18,9,2],electrons:57,protons:57,neutrons:82,discovered:"1839",by:"Carl Gustaf Mosander",tagline:"The first rare earth — in cameras and hybrid cars",desc:"Lanthanum is a soft, silvery-white metal and the first member of the lanthanide series. Despite being called 'rare earth,' lanthanum is actually relatively abundant — about as common as lead. It's essential in high-quality camera and telescope lenses.",uses:["Camera & telescope lenses","Nickel-metal hydride batteries (hybrid cars)","Carbon arc lamps (film projectors)","Hydrogen storage alloys","Petroleum refining catalysts"],fact:"The batteries in Toyota Prius hybrid cars contain about 10 kg of lanthanum. The surge in hybrid car production has made lanthanum supply a strategic concern."},
+  {z:58,sym:"Ce",name:"Cerium",mass:"140.12",cat:"lanthanide",col:4,row:9,phase:"Solid",melt:798,boil:3443,density:6.77,shells:[2,8,18,19,9,2],electrons:58,protons:58,neutrons:82,discovered:"1803",by:"Wilhelm Hisinger",tagline:"The most abundant rare earth and your lighter's spark",desc:"Cerium is the most abundant of the rare earth elements and is more common than copper. The flint in cigarette lighters is actually 'misch metal' — an alloy mostly of cerium and lanthanum. Cerium is also used in catalytic converters and self-cleaning ovens.",uses:["Lighter flints (ferrocerium)","Catalytic converters","Self-cleaning ovens","Glass polishing","UV-absorbing glass"],fact:"The 'flint' in cigarette lighters isn't flint at all — it's ferrocerium (iron-cerium alloy). Scratching it produces sparks at temperatures over 3,000°C. This is why it works even when wet."},
+  {z:59,sym:"Pr",name:"Praseodymium",mass:"140.91",cat:"lanthanide",col:5,row:9,phase:"Solid",melt:931,boil:3520,density:6.77,shells:[2,8,18,21,8,2],electrons:59,protons:59,neutrons:82,discovered:"1885",by:"Carl Auer von Welsbach",tagline:"Powerful magnets and welder's glass",desc:"Praseodymium is a soft, silvery, malleable rare earth metal. Its name means 'green twin' in Greek. Praseodymium creates some of the world's most powerful permanent magnets when alloyed with neodymium and boron, essential for wind turbines and electric motors.",uses:["High-power permanent magnets","Welder's & glassworker's goggles","High-strength alloys (aircraft)","Carbon arc lamps","Yellow-orange glass pigment"],fact:"The didymium glass in welder's goggles actually contains praseodymium and neodymium — it absorbs the intense sodium D-line yellow light from the flame, protecting the welder's eyes from that specific wavelength."},
+  {z:60,sym:"Nd",name:"Neodymium",mass:"144.24",cat:"lanthanide",col:6,row:9,phase:"Solid",melt:1021,boil:3074,density:7.01,shells:[2,8,18,22,8,2],electrons:60,protons:60,neutrons:84,discovered:"1885",by:"Carl Auer von Welsbach",tagline:"The strongest permanent magnets ever made",desc:"Neodymium forms the basis of neodymium-iron-boron (NdFeB) magnets, which are the strongest type of permanent magnet commercially available. Despite being tiny, these magnets are so strong they can crush fingers. They're in every electric motor, hard drive, headphone, and MRI machine.",uses:["Permanent magnets (electric motors)","Hard drives","Headphones & speakers","Wind turbines","Electric vehicles"],fact:"The neodymium magnet in your headphones is thousands of times stronger than an equivalently sized ceramic magnet. A neodymium magnet the size of a coin can lift dozens of times its own weight."},
+  {z:61,sym:"Pm",name:"Promethium",mass:"[145]",cat:"lanthanide",col:7,row:9,phase:"Solid",melt:1100,boil:3000,density:7.26,shells:[2,8,18,23,8,2],electrons:61,protons:61,neutrons:84,discovered:"1945",by:"Jacob Marinsky",tagline:"The only naturally occurring radioactive lanthanide",desc:"Promethium is the only lanthanide with no stable isotopes. All promethium is produced artificially or from uranium decay. It's exceptionally rare in nature — it's estimated that only about 570 grams of promethium exist in Earth's crust at any given time from natural uranium decay.",uses:["Luminous paint (historical)","Atomic batteries (pacemakers, historical)","X-ray sources","Thickness gauges","Scientific research"],fact:"Promethium is so rare in nature that the entire Earth's crust contains less than 1 kilogram of it at any moment — all from the natural radioactive decay of uranium and neodymium."},
+  {z:62,sym:"Sm",name:"Samarium",mass:"150.36",cat:"lanthanide",col:8,row:9,phase:"Solid",melt:1074,boil:1794,density:7.52,shells:[2,8,18,24,8,2],electrons:62,protons:62,neutrons:88,discovered:"1879",by:"Paul-Émile Lecoq de Boisbaudran",tagline:"High-temperature magnets for space exploration",desc:"Samarium forms samarium-cobalt (SmCo) magnets, which are less powerful than neodymium magnets but maintain their magnetic properties at much higher temperatures and are more resistant to corrosion. They're used in applications where high-temperature performance is critical.",uses:["High-temperature magnets","Cancer treatment (Sm-153)","Infrared absorbing glass","Catalysts","Atomic reactor control rods"],fact:"Samarium-153 is used to treat bone cancer — it homes in on bone tissue and delivers targeted radiation to cancer cells while sparing surrounding healthy tissue."},
+  {z:63,sym:"Eu",name:"Europium",mass:"151.96",cat:"lanthanide",col:9,row:9,phase:"Solid",melt:822,boil:1597,density:5.24,shells:[2,8,18,25,8,2],electrons:63,protons:63,neutrons:89,discovered:"1901",by:"Eugène-Anatole Demarçay",tagline:"Red phosphor in screens and euro banknote security",desc:"Europium is the most reactive of the rare earth metals. Its red phosphor was essential for color television screens, giving them their red component. Europium compounds are also used as security features in euro banknotes, fluorescing under UV light.",uses:["Red phosphor in TV screens","LED lighting (warm white)","Euro banknote security markings","Fluorescent lamps","Medical research"],fact:"Euro banknotes contain europium compounds that fluoresce red under UV light — this is one of several security features that make euro banknotes difficult to counterfeit."},
+  {z:64,sym:"Gd",name:"Gadolinium",mass:"157.25",cat:"lanthanide",col:10,row:9,phase:"Solid",melt:1313,boil:3273,density:7.90,shells:[2,8,18,25,9,2],electrons:64,protons:64,neutrons:93,discovered:"1880",by:"Jean Charles Galissard de Marignac",tagline:"MRI contrast agent in your hospital",desc:"Gadolinium is a silvery-white rare earth metal with the highest thermal neutron absorption cross-section of any known element. Its most important medical use is as an MRI contrast agent — gadolinium compounds make certain tissues appear brighter in MRI scans.",uses:["MRI contrast agents","Nuclear reactor shielding","Magnetocaloric refrigeration","High-refractive-index glass","Neutron capture therapy"],fact:"Gadolinium has a strong magnetocaloric effect — it heats up when placed in a magnetic field and cools down when removed. This property is being exploited to develop ultra-efficient magnetic refrigerators with no moving parts."},
+  {z:65,sym:"Tb",name:"Terbium",mass:"158.93",cat:"lanthanide",col:11,row:9,phase:"Solid",melt:1356,boil:3230,density:8.23,shells:[2,8,18,27,8,2],electrons:65,protons:65,neutrons:94,discovered:"1843",by:"Carl Gustaf Mosander",tagline:"Green phosphor in screens and sonar actuators",desc:"Terbium is a soft, silvery-gray rare earth metal that glows bright green when energized. It provides the green component in trichromatic fluorescent lamps and is used in actuators because it contracts and expands in response to magnetic fields (magnetostriction).",uses:["Green phosphor in lamps & screens","Magnetostrictive actuators","Sonar transducers","Magneto-optical storage","Fuel cell stabilizer"],fact:"Terbium is used in actuators for sonar — its huge magnetostrictive effect (it changes shape dramatically in a magnetic field) allows it to produce powerful underwater sound pulses used to detect submarines."},
+  {z:66,sym:"Dy",name:"Dysprosium",mass:"162.50",cat:"lanthanide",col:12,row:9,phase:"Solid",melt:1412,boil:2567,density:8.55,shells:[2,8,18,28,8,2],electrons:66,protons:66,neutrons:97,discovered:"1886",by:"Paul-Émile Lecoq de Boisbaudran",tagline:"Keeps electric vehicle magnets strong when hot",desc:"Dysprosium has the highest magnetic strength of any element. Adding small amounts of dysprosium to neodymium magnets allows them to maintain their magnetic properties at high temperatures — critical for electric vehicle motors that generate significant heat.",uses:["Electric vehicle motor magnets","Data storage","Nuclear reactor control rods","High-power lasers","Magnetostrictive alloys"],fact:"Electric vehicles need magnets that don't lose their magnetism as the motor heats up — dysprosium added to neodymium magnets solves this problem, making dysprosium a critical material for the EV revolution."},
+  {z:67,sym:"Ho",name:"Holmium",mass:"164.93",cat:"lanthanide",col:13,row:9,phase:"Solid",melt:1474,boil:2700,density:8.80,shells:[2,8,18,29,8,2],electrons:67,protons:67,neutrons:98,discovered:"1878",by:"Marc Delafontaine",tagline:"The strongest paramagnetic element",desc:"Holmium has the highest magnetic moment of any naturally occurring element, making it useful in creating the strongest magnetic fields. Its most important application is in surgical lasers — the holmium YAG laser is used for kidney stone fragmentation and prostate surgery.",uses:["Surgical lasers (Ho:YAG)","Strong magnetic pole pieces","Calibration of spectrophotometers","Nuclear reactor control rods","Fiber optic amplifiers"],fact:"Holmium lasers are used to blast kidney stones — the Ho:YAG laser emits pulses that shatter kidney stones into dust, allowing them to pass naturally. It's one of the most common urological procedures worldwide."},
+  {z:68,sym:"Er",name:"Erbium",mass:"167.26",cat:"lanthanide",col:14,row:9,phase:"Solid",melt:1529,boil:2868,density:9.07,shells:[2,8,18,30,8,2],electrons:68,protons:68,neutrons:99,discovered:"1843",by:"Carl Gustaf Mosander",tagline:"The element that amplifies your internet signal",desc:"Erbium's most important application is in fiber optic communications. Erbium-doped fiber amplifiers (EDFAs) are the key technology that allows optical signals to travel thousands of kilometers without electronic regeneration. Erbium also gives a delicate pink color to glass.",uses:["Fiber optic amplifiers","Pink glass & ceramics","Laser eye surgery (Er:YAG)","Nuclear technology","Metallurgy"],fact:"Every long-distance internet cable — undersea and terrestrial — uses erbium-doped fiber amplifiers to boost the signal. Without erbium, global internet traffic at today's speeds would be impossible."},
+  {z:69,sym:"Tm",name:"Thulium",mass:"168.93",cat:"lanthanide",col:15,row:9,phase:"Solid",melt:1545,boil:1950,density:9.32,shells:[2,8,18,31,8,2],electrons:69,protons:69,neutrons:100,discovered:"1879",by:"Per Teodor Cleve",tagline:"The portable X-ray machine element",desc:"Thulium is the least abundant naturally occurring lanthanide and one of the rarest elements on Earth. Its most important application is in portable X-ray devices used in remote locations — thulium-170 is radioactive and emits X-rays that can image broken bones without electricity.",uses:["Portable X-ray devices","Laser surgery","High-power fiber lasers","Radiation dosimeters","Scientific research"],fact:"Thulium-170, a radioactive isotope, can be used as a battery-powered X-ray source — no electricity needed. This makes it valuable for medical diagnosis and industrial inspection in remote areas or developing countries."},
+  {z:70,sym:"Yb",name:"Ytterbium",mass:"173.04",cat:"lanthanide",col:16,row:9,phase:"Solid",melt:819,boil:1196,density:6.90,shells:[2,8,18,32,8,2],electrons:70,protons:70,neutrons:103,discovered:"1878",by:"Jean Charles Galissard de Marignac",tagline:"The most precise atomic clocks use ytterbium",desc:"Ytterbium is a soft, lustrous silvery metal. Modern optical atomic clocks based on ytterbium are far more precise than cesium clocks — they lose or gain less than 1 second in 10 billion years. This precision may eventually redefine the second.",uses:["Optical atomic clocks","High-power fiber lasers","Stress gauges (seismic)","Radiation dosimeters","Stainless steel improvement"],fact:"Ytterbium optical atomic clocks are so precise they can detect the relativistic time dilation caused by standing 1 centimeter higher — gravity runs slightly faster farther from Earth's center, and ytterbium clocks are sensitive enough to measure this."},
+  {z:71,sym:"Lu",name:"Lutetium",mass:"174.97",cat:"lanthanide",col:17,row:9,phase:"Solid",melt:1663,boil:3402,density:9.84,shells:[2,8,18,32,9,2],electrons:71,protons:71,neutrons:104,discovered:"1907",by:"Georges Urbain",tagline:"PET scan scintillators and cancer therapy",desc:"Lutetium is the heaviest and hardest of the lanthanides. It's used in positron emission tomography (PET) scanners as a scintillator material that converts gamma rays to visible light. Lutetium-177 is emerging as a targeted cancer therapy agent.",uses:["PET scan detectors","Cancer treatment (Lu-177)","Catalysts","Specialty alloys","LED backlighting"],fact:"Lutetium-177 DOTATATE therapy targets neuroendocrine tumors — the lutetium attaches to tumor cells and delivers a lethal radiation dose, while sparing surrounding tissue. It's been called 'magic bullets' against certain rare cancers."},
+  {z:72,sym:"Hf",name:"Hafnium",mass:"178.49",cat:"transition",col:4,row:6,phase:"Solid",melt:2233,boil:4603,density:13.31,shells:[2,8,18,32,10,2],electrons:72,protons:72,neutrons:106,discovered:"1923",by:"Dirk Coster",tagline:"Inside every modern computer chip",desc:"Hafnium is a lustrous, silvery-gray metal that is chemically similar to zirconium and always found with it in nature. Since 2007, hafnium oxide has been used as the gate dielectric in Intel's microprocessors, replacing silicon dioxide in the most critical part of transistors.",uses:["Computer chip gate dielectric","Nuclear reactor control rods","High-temperature alloys","Plasma cutting torches","Refractory materials"],fact:"Intel's transition to hafnium oxide in 2007 was one of the biggest changes in chip manufacturing in decades — it solved the problem of electrons tunneling through ultra-thin silicon dioxide layers in transistors, allowing further miniaturization."},
+  {z:73,sym:"Ta",name:"Tantalum",mass:"180.95",cat:"transition",col:5,row:6,phase:"Solid",melt:3017,boil:5458,density:16.65,shells:[2,8,18,32,11,2],electrons:73,protons:73,neutrons:108,discovered:"1802",by:"Anders Gustaf Ekeberg",tagline:"The metal that makes your phone's tiny capacitors",desc:"Tantalum is a hard, blue-gray metal that is nearly immune to chemical attack at temperatures below 150°C. Its primary use is in tantalum capacitors — tiny, high-capacity components essential in smartphones, laptops, and medical devices. Mining tantalum has been linked to conflict in the DRC.",uses:["Capacitors (mobile phones, laptops)","Medical implants","Chemical reactor vessels","Superalloys for jet engines","Surgical instruments"],fact:"Your smartphone contains about 40 mg of tantalum in its capacitors. The global demand for tantalum from smartphones has been linked to the conflict mineral trade in the Democratic Republic of Congo."},
+  {z:74,sym:"W",name:"Tungsten",mass:"183.84",cat:"transition",col:6,row:6,phase:"Solid",melt:3422,boil:5555,density:19.30,shells:[2,8,18,32,12,2],electrons:74,protons:74,neutrons:110,discovered:"1783",by:"Juan José Elhuyar",tagline:"The highest melting point of all elements",desc:"Tungsten has the highest melting point of any element (3422°C) and the highest tensile strength at elevated temperatures. Its symbol W comes from 'wolfram,' its older name. These properties made it perfect for incandescent light bulb filaments for over a century.",uses:["Light bulb filaments (historical)","Cutting tools (carbide)","Radiation shielding","Missile & rocket nozzles","Electrical contacts"],fact:"Tungsten's melting point is so high that when the Sun's surface (5,500°C) meets tungsten, the tungsten melts — but barely. Tungsten can survive the plasma conditions inside fusion reactors, making it the candidate material for fusion reactor walls."},
+  {z:75,sym:"Re",name:"Rhenium",mass:"186.21",cat:"transition",col:7,row:6,phase:"Solid",melt:3186,boil:5596,density:21.02,shells:[2,8,18,32,13,2],electrons:75,protons:75,neutrons:111,discovered:"1925",by:"Walter Noddack",tagline:"The last naturally occurring element to be discovered",desc:"Rhenium was the last stable element to be discovered (1925). It has the highest boiling point of any element and the second highest melting point after tungsten. It's one of the rarest elements in Earth's crust, primarily obtained as a byproduct of copper and molybdenum smelting.",uses:["Jet engine superalloys","Catalysts (petroleum refining)","Electrical contacts","Thermocouples","X-ray tubes"],fact:"Rhenium was predicted by Mendeleev as 'eka-manganese' in 1871 — it was finally discovered 54 years later in 1925, making it one of the last elements predicted by the periodic table to be confirmed."},
+  {z:76,sym:"Os",name:"Osmium",mass:"190.23",cat:"transition",col:8,row:6,phase:"Solid",melt:3033,boil:5012,density:22.59,shells:[2,8,18,32,14,2],electrons:76,protons:76,neutrons:114,discovered:"1803",by:"Smithson Tennant",tagline:"The densest naturally occurring element",desc:"Osmium is the densest naturally occurring element — it's about twice as dense as lead and twice as dense as iron. A cube of osmium just 8.5 cm on a side would weigh more than a typical adult. Its oxide (OsO₄) is highly toxic and has a distinctive, unpleasant smell.",uses:["Pen tips (fountain pens)","Electrical contacts","Biological staining (OsO₄)","Phonograph needles","Hardening platinum"],fact:"Osmium is so dense that a cubic centimeter weighs 22.6 grams — about twice as much as the same volume of lead. An osmium cube the size of a typical die would feel surprisingly heavy, like holding a tiny chunk of collapsed star."},
+  {z:77,sym:"Ir",name:"Iridium",mass:"192.22",cat:"transition",col:9,row:6,phase:"Solid",melt:2466,boil:4428,density:22.56,shells:[2,8,18,32,15,2],electrons:77,protons:77,neutrons:115,discovered:"1803",by:"Smithson Tennant",tagline:"The element that proved the dinosaur extinction",desc:"Iridium is an extremely rare, dense, hard, and corrosion-resistant platinum group metal. The discovery of a worldwide iridium-rich layer at the K-Pg boundary — between layers with and without dinosaurs — was the key evidence for the asteroid impact that killed the dinosaurs.",uses:["Crucibles for crystal growth","Spark plug electrodes","Electrical contacts","International kilogram prototype (alloy)","Anticancer drugs"],fact:"The global iridium anomaly — a thin layer of iridium-rich clay found worldwide at exactly the geological boundary between the Cretaceous and Paleogene periods — was the smoking gun that proved an asteroid killed the dinosaurs 66 million years ago."},
+  {z:78,sym:"Pt",name:"Platinum",mass:"195.08",cat:"transition",col:10,row:6,phase:"Solid",melt:1768,boil:3825,density:21.45,shells:[2,8,18,32,17,1],electrons:78,protons:78,neutrons:117,discovered:"Pre-Columbian",by:"Pre-Columbian South Americans",tagline:"Catalytic converters and anti-cancer drugs",desc:"Platinum is a dense, malleable, highly unreactive precious metal. It's a superb catalyst and is essential in catalytic converters, which convert harmful car exhaust gases. Cisplatin, a platinum compound, is one of the most widely used anti-cancer drugs.",uses:["Catalytic converters","Jewelry","Cisplatin (chemotherapy)","Fuel cells","Laboratory equipment"],fact:"Cisplatin, discovered serendipitously in 1965, has saved millions of cancer patients' lives. Lance Armstrong credited it with saving his life from testicular cancer. It works by binding to DNA and preventing cancer cells from dividing."},
+  {z:79,sym:"Au",name:"Gold",mass:"196.97",cat:"transition",col:11,row:6,phase:"Solid",melt:1064,boil:2856,density:19.30,shells:[2,8,18,32,18,1],electrons:79,protons:79,neutrons:118,discovered:"Ancient",by:"Known to ancients",tagline:"The noblest metal, unchanged through history",desc:"Gold is one of the least reactive chemical elements. It doesn't tarnish, rust, or corrode, making it eternally lustrous. Gold's rarity and beauty drove human history for millennia. All the gold ever mined would fit into a cube about 21 meters on a side.",uses:["Jewelry & currency","Electronics (connectors)","Dentistry","Medical implants","Satellite components"],fact:"All the gold ever mined in human history — from ancient Egypt to modern mines — would fit into a cube about 21.7 meters on each side. That's about the size of three Olympic swimming pools stacked together."},
+  {z:80,sym:"Hg",name:"Mercury",mass:"200.59",cat:"transition",col:12,row:6,phase:"Liquid",melt:-39,boil:357,density:13.53,shells:[2,8,18,32,18,2],electrons:80,protons:80,neutrons:121,discovered:"Ancient",by:"Known to ancients",tagline:"The only metal that is liquid at room temperature",desc:"Mercury is the only metallic element that is liquid at room temperature. Its symbol Hg comes from 'hydrargyrum,' meaning 'water silver' in Greek. Mercury and its compounds are highly toxic. It was once used in thermometers, switches, and dental amalgam fillings.",uses:["Fluorescent lights (still common)","Chlor-alkali production","Gold mining (historical)","Scientific instruments (historical)","Dental amalgam (legacy)"],fact:"Mercury was once used to extract gold from ore through amalgamation — gold dissolves in liquid mercury, which is then heated to evaporate, leaving behind pure gold. This process poisoned miners and rivers for centuries."},
+  {z:81,sym:"Tl",name:"Thallium",mass:"204.38",cat:"post",col:13,row:6,phase:"Solid",melt:304,boil:1473,density:11.85,shells:[2,8,18,32,18,3],electrons:81,protons:81,neutrons:123,discovered:"1861",by:"William Crookes",tagline:"The infamous poison that was odorless and tasteless",desc:"Thallium is a soft, silvery-white metal that is extremely toxic. Thallium sulfate was used as a rat poison and insecticide for decades because it's colorless, odorless, tasteless, and dissolves in water. It was notoriously used as a poison in many murders.",uses:["Infrared detectors","Low-temperature thermometers","Semiconductor research","Medical imaging (historical)","Scientific research"],fact:"Agatha Christie featured thallium poisoning in her 1961 novel 'The Pale Horse.' In 1977, a nurse recognized thallium poisoning symptoms in patients because she had read the book — her knowledge saved dozens of lives in a real poisoning case."},
+  {z:82,sym:"Pb",name:"Lead",mass:"207.2",cat:"post",col:14,row:6,phase:"Solid",melt:327,boil:1749,density:11.34,shells:[2,8,18,32,18,4],electrons:82,protons:82,neutrons:125,discovered:"Ancient",by:"Known to ancients",tagline:"The ancient metal that poisoned empires",desc:"Lead has been used since ancient times and was one of the first metals worked by humans. The Roman Empire's extensive use of lead pipes, vessels, and wine sweeteners may have contributed to lead poisoning throughout the population. All stable isotopes of elements heavier than lead are radioactive.",uses:["Lead-acid batteries","Radiation shielding","Ammunition","Cable sheathing","Solder (historical)"],fact:"Some historians argue that lead poisoning contributed to the fall of the Roman Empire — Romans used lead pipes for plumbing, lead vessels for cooking and wine storage, and even used lead acetate as a sweetener."},
+  {z:83,sym:"Bi",name:"Bismuth",mass:"208.98",cat:"post",col:15,row:6,phase:"Solid",melt:271,boil:1564,density:9.78,shells:[2,8,18,32,18,5],electrons:83,protons:83,neutrons:126,discovered:"1753",by:"Claude François Geoffroy",tagline:"The most diamagnetic metal and stomach remedy",desc:"Bismuth is a heavy, brittle metal with a distinctive pinkish hue. It's the most naturally diamagnetic metal, meaning it's repelled by magnetic fields. It grows beautiful, colorful crystals with a staircase structure. Bismuth subsalicylate is the active ingredient in Pepto-Bismol.",uses:["Pepto-Bismol (stomach medicine)","Lead-free solders","Fire sprinkler systems","Cosmetics (bismuth oxychloride)","Artist pigments"],fact:"Bismuth can be levitated over a powerful magnet because it's strongly diamagnetic — it repels magnetic fields. This is the same principle used in maglev trains, but with a passive, non-powered bismuth float."},
+  {z:84,sym:"Po",name:"Polonium",mass:"[209]",cat:"post",col:16,row:6,phase:"Solid",melt:254,boil:962,density:9.32,shells:[2,8,18,32,18,6],electrons:84,protons:84,neutrons:125,discovered:"1898",by:"Marie & Pierre Curie",tagline:"Marie Curie's discovery and an infamous poison",desc:"Polonium was the first element discovered by Marie Curie, named after her homeland Poland. All of its isotopes are radioactive. Polonium-210 is one of the most toxic substances known — it delivers an intense radiation dose while emitting almost no gamma rays, making it nearly undetectable.",uses:["Antistatic devices (Po-210)","Neutron initiator in nuclear weapons","Scientific research","Space heating (historical)"],fact:"The assassination of Alexander Litvinenko in London in 2006 used polonium-210 — it delivered a lethal internal radiation dose while initially producing no external radiation detectable by standard security equipment."},
+  {z:85,sym:"At",name:"Astatine",mass:"[210]",cat:"halogen",col:17,row:6,phase:"Solid",melt:302,boil:337,density:7,shells:[2,8,18,32,18,7],electrons:85,protons:85,neutrons:125,discovered:"1940",by:"Dale R. Corson",tagline:"The rarest naturally occurring element on Earth",desc:"Astatine is the rarest naturally occurring element — at any given time, there is estimated to be less than 25 grams of astatine in Earth's entire crust. All its isotopes are radioactive with short half-lives. Despite its rarity, it has promising applications in targeted cancer therapy.",uses:["Targeted cancer therapy (At-211)","Scientific research only"],fact:"The entire amount of naturally occurring astatine in Earth's crust at any moment is estimated at less than 25 grams — less than a large coin. Everything else must be produced artificially in nuclear reactors or particle accelerators."},
+  {z:86,sym:"Rn",name:"Radon",mass:"[222]",cat:"noble",col:18,row:6,phase:"Gas",melt:-71,boil:-62,density:0.00973,shells:[2,8,18,32,18,8],electrons:86,protons:86,neutrons:136,discovered:"1900",by:"Friedrich Ernst Dorn",tagline:"The invisible radioactive gas in your basement",desc:"Radon is a radioactive noble gas that forms from the radioactive decay of uranium and radium. It seeps up from the ground and can accumulate in buildings, especially basements. It's the second leading cause of lung cancer in many countries after cigarette smoking.",uses:["Historical cancer radiotherapy","Earthquake prediction research","Geoscience research","Radon breath tests (medical)"],fact:"Radon is the second leading cause of lung cancer in the US after cigarette smoking — responsible for about 21,000 deaths per year. The EPA recommends that homes with radon levels above 4 pCi/L should be remediated."},
+  {z:87,sym:"Fr",name:"Francium",mass:"[223]",cat:"alkali",col:1,row:7,phase:"Solid",melt:27,boil:677,density:1.87,shells:[2,8,18,32,18,8,1],electrons:87,protons:87,neutrons:136,discovered:"1939",by:"Marguerite Perey",tagline:"The most unstable naturally occurring element",desc:"Francium is a highly radioactive alkali metal. All its isotopes are radioactive, and the most stable (Fr-223) has a half-life of only 22 minutes. At any given time, there's estimated to be less than 30 grams of francium in Earth's entire crust. It was the last element to be discovered in nature.",uses:["Scientific research only","Atomic structure research"],fact:"Francium was the last element discovered in nature rather than synthesized in a lab (1939). It was discovered by Marguerite Perey, who named it after France. She was one of the first women to be elected to the French Academy of Sciences."},
+  {z:88,sym:"Ra",name:"Radium",mass:"[226]",cat:"alkaline",col:2,row:7,phase:"Solid",melt:700,boil:1737,density:5.5,shells:[2,8,18,32,18,8,2],electrons:88,protons:88,neutrons:138,discovered:"1898",by:"Marie & Pierre Curie",tagline:"Marie Curie's most famous discovery — glowing and deadly",desc:"Radium was discovered by Marie Curie and is famously radioactive — so radioactive that it glows blue in the dark. The discovery of radium was revolutionary but ultimately cost Marie Curie her life — she died of aplastic anemia from radiation exposure. Radium was once painted on watch dials to make them glow.",uses:["Historical cancer treatment","Historical luminous paint (watch dials)","Scientific research","Neutron source"],fact:"The 'Radium Girls' — factory workers who painted watch dials with radium paint in the 1920s — were encouraged to point their brushes with their lips. Many died of radiation poisoning. Their lawsuit established the right of workers to sue employers for unsafe practices."},
+  {z:89,sym:"Ac",name:"Actinium",mass:"[227]",cat:"actinide",col:3,row:10,phase:"Solid",melt:1050,boil:3200,density:10.07,shells:[2,8,18,32,18,9,2],electrons:89,protons:89,neutrons:138,discovered:"1899",by:"André-Louis Debierne",tagline:"Glows blue and treats cancer",desc:"Actinium is a radioactive metal that glows pale blue in the dark — the glow comes from ionization of surrounding air by the alpha and beta particles it emits. The actinide series of elements is named after it. Ac-225 is being studied as a cancer treatment.",uses:["Cancer therapy research (Ac-225)","Neutron sources","Scientific research"],fact:"Actinium glows pale blue in the dark not because it's luminescent itself, but because its intense radioactivity ionizes the air molecules around it, which then emit light — similar to how aurora borealis works."},
+  {z:90,sym:"Th",name:"Thorium",mass:"232.04",cat:"actinide",col:4,row:10,phase:"Solid",melt:1750,boil:4788,density:11.72,shells:[2,8,18,32,18,10,2],electrons:90,protons:90,neutrons:142,discovered:"1829",by:"Jöns Jacob Berzelius",tagline:"The potential nuclear fuel of the future",desc:"Thorium is a radioactive metal that was once used in gas mantles to make bright lanterns. It's three times more abundant than uranium and can be used as nuclear fuel in thorium reactors, which produce much less long-lived radioactive waste than uranium reactors.",uses:["Nuclear fuel (experimental)","Gas mantles (historical)","Refractory materials","UV glass (historical)","High-temperature alloys"],fact:"India has the world's largest thorium reserves and has invested heavily in thorium reactor technology. A thorium reactor could run for over a year on the amount of fuel that fits in a coffee mug."},
+  {z:91,sym:"Pa",name:"Protactinium",mass:"231.04",cat:"actinide",col:5,row:10,phase:"Solid",melt:1572,boil:4000,density:15.37,shells:[2,8,18,32,20,9,2],electrons:91,protons:91,neutrons:140,discovered:"1917",by:"Otto Hahn & Lise Meitner",tagline:"The gateway element between thorium and uranium",desc:"Protactinium is a dense, bright, silvery-gray actinide metal that is radioactive and toxic. It's rare, found in trace amounts as a decay product of uranium. The name means 'before actinium' — it decays into actinium. It has no commercial applications due to its rarity and radioactivity.",uses:["Scientific research only","Geological dating"],fact:"Protactinium-231 can be used for ocean sediment dating — its ratio to thorium-230 in deep ocean sediments can reveal the circulation history of the ocean over the last 300,000 years."},
+  {z:92,sym:"U",name:"Uranium",mass:"238.03",cat:"actinide",col:6,row:10,phase:"Solid",melt:1135,boil:4131,density:19.05,shells:[2,8,18,32,21,9,2],electrons:92,protons:92,neutrons:146,discovered:"1789",by:"Martin Heinrich Klaproth",tagline:"Fuels nuclear reactors and defined human history",desc:"Uranium is a dense, silvery metal that is weakly radioactive. It's the heaviest naturally occurring element. Uranium-235 undergoes nuclear fission when struck by a slow neutron, releasing enormous energy — 1 kg of uranium-235 can release as much energy as 1,500 tonnes of coal.",uses:["Nuclear fuel","Nuclear weapons (historical)","Glass coloring (historical, 'uranium glass')","Geological dating","Military armor-piercing rounds"],fact:"1 kilogram of uranium-235 can produce the same energy as burning 3 million kilograms of coal. The entire nuclear fuel needed to power a typical person's electricity for their whole life would fit in a soda can."},
+  {z:93,sym:"Np",name:"Neptunium",mass:"[237]",cat:"actinide",col:7,row:10,phase:"Solid",melt:644,boil:4000,density:20.45,shells:[2,8,18,32,22,9,2],electrons:93,protons:93,neutrons:144,discovered:"1940",by:"Edwin McMillan & Philip Abelson",tagline:"The first transuranium element",desc:"Neptunium was the first transuranium element to be discovered — the first element heavier than uranium to be synthesized. It was created by bombarding uranium with neutrons. It's named after Neptune, the next planet beyond Uranus (which inspired uranium's name).",uses:["Neutron detection instruments","Precursor to Pu-238 (spacecraft power)","Scientific research"],fact:"Neptunium was named after Neptune, the planet beyond Uranus (uranium) — a naming convention continued with plutonium (Pluto). Neptune's discovery was itself predicted mathematically before it was observed."},
+  {z:94,sym:"Pu",name:"Plutonium",mass:"[244]",cat:"actinide",col:8,row:10,phase:"Solid",melt:640,boil:3228,density:19.84,shells:[2,8,18,32,24,8,2],electrons:94,protons:94,neutrons:150,discovered:"1940",by:"Glenn Seaborg",tagline:"The element that changed warfare and powers space probes",desc:"Plutonium is a radioactive metal that is warm to the touch from its own radioactive decay. It's the primary fissile material in nuclear weapons and also powers space probes through radioisotope thermoelectric generators (RTGs). The New Horizons probe that visited Pluto runs on plutonium-238.",uses:["Nuclear weapons","RTG power for spacecraft","Nuclear reactor fuel (MOX)","Scientific research"],fact:"Voyager 1 and 2, launched in 1977 and now in interstellar space, are still powered by plutonium-238 RTGs. They have been running continuously for over 45 years, 23+ billion km from Earth, powered by the heat of decaying plutonium."},
+  {z:95,sym:"Am",name:"Americium",mass:"[243]",cat:"actinide",col:9,row:10,phase:"Solid",melt:1176,boil:2011,density:13.67,shells:[2,8,18,32,25,8,2],electrons:95,protons:95,neutrons:148,discovered:"1944",by:"Glenn Seaborg",tagline:"The radioactive element in your smoke detector",desc:"Americium is a radioactive synthetic element. Its most familiar application is in ionization-type smoke detectors — a tiny amount of americium-241 creates a weak ionization current; when smoke particles disrupt this current, the alarm triggers. Each smoke detector contains about 0.3 micrograms of americium.",uses:["Smoke detectors (Am-241)","Medical imaging devices","Moisture/density gauges","Scientific research"],fact:"There are approximately 750 million americium-based smoke detectors in use in the US alone. Each contains about 1 microcurie of Am-241. When disposed of improperly, these create a radioactive waste problem — smoke detectors should always be recycled properly."},
+  {z:96,sym:"Cm",name:"Curium",mass:"[247]",cat:"actinide",col:10,row:10,phase:"Solid",melt:1345,boil:3110,density:13.51,shells:[2,8,18,32,25,9,2],electrons:96,protons:96,neutrons:151,discovered:"1944",by:"Glenn Seaborg",tagline:"Named for Marie and Pierre Curie",desc:"Curium was named in honor of Marie and Pierre Curie. It's a radioactive metal that glows in the dark due to the intense alpha radiation it emits. A small sample produces significant heat, making it useful for powering space probes. Its discovery was kept secret during WWII.",uses:["Alpha particle X-ray spectrometers (Mars rovers)","RTG power sources","Scientific research"],fact:"The Mars rovers Spirit, Opportunity, and Curiosity all carried curium-244 as the alpha particle source in their X-ray spectrometers — used to analyze the elemental composition of Martian rocks and soil."},
+  {z:97,sym:"Bk",name:"Berkelium",mass:"[247]",cat:"actinide",col:11,row:10,phase:"Solid",melt:986,boil:null,density:14.78,shells:[2,8,18,32,27,8,2],electrons:97,protons:97,neutrons:150,discovered:"1949",by:"Glenn Seaborg",tagline:"Named after Berkeley, California",desc:"Berkelium is a radioactive synthetic metal that was first synthesized at the University of California, Berkeley. It's primarily used for scientific research and for producing heavier transactinide elements.",uses:["Scientific research only","Synthesis of heavier elements (Ts-117)"],fact:"Only a few micrograms of berkelium have ever been produced. In 2009, 22 mg were produced at Oak Ridge to synthesize tennessine (element 117) — it was the largest amount of berkelium ever made."},
+  {z:98,sym:"Cf",name:"Californium",mass:"[251]",cat:"actinide",col:12,row:10,phase:"Solid",melt:900,boil:null,density:15.1,shells:[2,8,18,32,28,8,2],electrons:98,protons:98,neutrons:153,discovered:"1950",by:"Glenn Seaborg",tagline:"The most powerful portable neutron source",desc:"Californium is a radioactive metal and one of the most expensive materials on Earth. A microgram of californium-252 emits about 170 million neutrons per minute, making it an enormously powerful and compact neutron source. It's used to start nuclear reactors and detect gold and silver in ores.",uses:["Nuclear reactor startup neutron sources","Cancer treatment (Cf-252 brachytherapy)","Oil well logging","Metal detector calibration","Neutron moisture gauges"],fact:"Californium-252 costs about $27 million per gram — making it one of the most expensive substances on Earth. Only about 25-50 micrograms are produced annually, primarily at Oak Ridge National Laboratory and Dimitrovgrad in Russia."},
+  {z:99,sym:"Es",name:"Einsteinium",mass:"[252]",cat:"actinide",col:13,row:10,phase:"Solid",melt:860,boil:null,density:8.84,shells:[2,8,18,32,29,8,2],electrons:99,protons:99,neutrons:153,discovered:"1952",by:"Albert Ghiorso et al.",tagline:"Named for Albert Einstein, forged in a nuclear explosion",desc:"Einsteinium was first discovered in the fallout of the first hydrogen bomb test in 1952 (Ivy Mike). It was named after Albert Einstein. Only extremely tiny amounts have ever been produced — a record of 3 micrograms was achieved in 1961.",uses:["Scientific research only"],fact:"Einsteinium was secretly discovered in the fallout of the first hydrogen bomb test — a tiny amount was produced when uranium-238 captured 15 successive neutrons in the nuclear explosion. The discovery was classified for several years."},
+  {z:100,sym:"Fm",name:"Fermium",mass:"[257]",cat:"actinide",col:14,row:10,phase:"Solid",melt:1527,boil:null,density:null,shells:[2,8,18,32,30,8,2],electrons:100,protons:100,neutrons:157,discovered:"1952",by:"Albert Ghiorso et al.",tagline:"Named for Enrico Fermi — too radioactive to see",desc:"Fermium was also discovered in the Ivy Mike hydrogen bomb test fallout. Named for physicist Enrico Fermi, it's so radioactive and rare that it has never been produced in visible amounts. Its chemical properties have been partly determined from studies on individual atoms.",uses:["Scientific research only"],fact:"Fermium is so radioactive and difficult to produce that scientists have studied its chemistry atom by atom — literally observing the chemical behavior of individual fermium atoms, making it one of the most extensively studied invisible elements."},
+  {z:101,sym:"Md",name:"Mendelevium",mass:"[258]",cat:"actinide",col:15,row:10,phase:"Solid",melt:827,boil:null,density:null,shells:[2,8,18,32,31,8,2],electrons:101,protons:101,neutrons:157,discovered:"1955",by:"Albert Ghiorso et al.",tagline:"Named for the creator of the periodic table",desc:"Mendelevium was named in honor of Dmitri Mendeleev, who created the periodic table. It was the first element to be made one atom at a time. It has no practical uses and is studied only for scientific purposes.",uses:["Scientific research only"],fact:"When mendelevium was first synthesized in 1955, only 17 atoms were produced. The discovery was confirmed by detecting the alpha decay of those 17 individual atoms — each one counted."},
+  {z:102,sym:"No",name:"Nobelium",mass:"[259]",cat:"actinide",col:16,row:10,phase:"Solid",melt:827,boil:null,density:null,shells:[2,8,18,32,32,8,2],electrons:102,protons:102,neutrons:157,discovered:"1958",by:"Albert Ghiorso et al.",tagline:"Named for Alfred Nobel",desc:"Nobelium was named after Alfred Nobel, the inventor of dynamite and founder of the Nobel Prizes. Its discovery was disputed between American and Soviet scientists for years. It has no practical applications.",uses:["Scientific research only"],fact:"The discovery of nobelium was initially disputed — a Swedish team claimed discovery in 1957 but couldn't reproduce their results. The American and Soviet teams who confirmed its existence in 1958-1966 never fully agreed on who should get credit."},
+  {z:103,sym:"Lr",name:"Lawrencium",mass:"[266]",cat:"actinide",col:17,row:10,phase:"Solid",melt:1627,boil:null,density:null,shells:[2,8,18,32,32,8,3],electrons:103,protons:103,neutrons:163,discovered:"1961",by:"Albert Ghiorso et al.",tagline:"The last actinide — named for Lawrence Berkeley Laboratory's founder",desc:"Lawrencium is the last member of the actinide series and the final transactinide element that still has actinide-like properties. Named for Ernest Orlando Lawrence, inventor of the cyclotron.",uses:["Scientific research only"],fact:"Lawrencium was the last element that fits into the main body of the periodic table to be discovered. All elements beyond it are in the transactinide series and were created one atom at a time."},
+  {z:104,sym:"Rf",name:"Rutherfordium",mass:"[267]",cat:"transition",col:4,row:7,phase:"Solid",melt:2100,boil:5500,density:23.2,shells:[2,8,18,32,32,10,2],electrons:104,protons:104,neutrons:163,discovered:"1964",by:"Albert Ghiorso / Soviet FLNR",tagline:"The first superheavy element, named for Ernest Rutherford",desc:"Rutherfordium is the first transactinide element. Its most stable isotope has a half-life of about 65 seconds. It was independently claimed by both American and Soviet scientists in a dispute lasting decades.",uses:["Scientific research only"],fact:"The naming rights dispute over element 104 between American (who wanted 'rutherfordium') and Soviet (who wanted 'kurchatovium') scientists lasted from 1964 to 1997, when IUPAC finally ruled in favor of rutherfordium."},
+  {z:105,sym:"Db",name:"Dubnium",mass:"[268]",cat:"transition",col:5,row:7,phase:"Solid",melt:null,boil:null,density:29.3,shells:[2,8,18,32,32,11,2],electrons:105,protons:105,neutrons:163,discovered:"1970",by:"Albert Ghiorso / Soviet FLNR",tagline:"Named for Dubna, Russia's nuclear research city",desc:"Dubnium was named after Dubna, Russia, home of the Joint Institute for Nuclear Research. Like rutherfordium, its discovery was disputed between American and Soviet scientists. Its most stable isotope has a half-life of 28 hours.",uses:["Scientific research only"],fact:"Element 105 went by two names for decades — hahnium (USA) and nielsbohrium/dubnium (USSR) — until IUPAC resolved the dispute in 1997, awarding the name dubnium to recognize the Soviet team's contributions."},
+  {z:106,sym:"Sg",name:"Seaborgium",mass:"[269]",cat:"transition",col:6,row:7,phase:"Solid",melt:null,boil:null,density:35,shells:[2,8,18,32,32,12,2],electrons:106,protons:106,neutrons:163,discovered:"1974",by:"Albert Ghiorso et al.",tagline:"Named for Glenn Seaborg — while he was still alive",desc:"Seaborgium was named after Glenn T. Seaborg, the only person to have an element named after them while still alive (he died in 1999). Seaborg himself participated in its discovery. It's the heaviest element for which chemical properties have been experimentally studied.",uses:["Scientific research only"],fact:"Glenn Seaborg is the only person to ever have an element named after them while alive. When the name was proposed, critics argued it violated convention — but IUPAC approved it in 1994. Seaborg joked he hoped to live long enough to use it on his return address."},
+  {z:107,sym:"Bh",name:"Bohrium",mass:"[270]",cat:"transition",col:7,row:7,phase:"Solid",melt:null,boil:null,density:37.1,shells:[2,8,18,32,32,13,2],electrons:107,protons:107,neutrons:163,discovered:"1981",by:"GSI Helmholtz Centre",tagline:"Named for Niels Bohr, the quantum mechanics pioneer",desc:"Bohrium was named after Niels Bohr, the Danish physicist who made foundational contributions to atomic structure and quantum mechanics. It was first synthesized in 1981 at the GSI facility in Darmstadt, Germany.",uses:["Scientific research only"],fact:"Niels Bohr was arguably the most important physicist of the 20th century after Einstein — his atomic model, contributions to quantum mechanics, and leadership of physicists during WWII make him a towering figure in science."},
+  {z:108,sym:"Hs",name:"Hassium",mass:"[277]",cat:"transition",col:8,row:7,phase:"Solid",melt:null,boil:null,density:40.7,shells:[2,8,18,32,32,14,2],electrons:108,protons:108,neutrons:169,discovered:"1984",by:"GSI Helmholtz Centre",tagline:"Named for the German state of Hesse",desc:"Hassium is named after Hassia, the Latin name for Hesse, Germany, where the GSI facility is located. Its most stable isotope has a half-life of about 16 seconds. Chemical studies have confirmed it behaves like a heavier osmium.",uses:["Scientific research only"],fact:"Despite having a half-life of only seconds, chemists have managed to study hassium's chemistry — they confirmed it behaves like osmium (same group in the periodic table), even at the extreme relativistic effects present in superheavy elements."},
+  {z:109,sym:"Mt",name:"Meitnerium",mass:"[278]",cat:"transition",col:9,row:7,phase:"Solid",melt:null,boil:null,density:37.4,shells:[2,8,18,32,32,15,2],electrons:109,protons:109,neutrons:169,discovered:"1982",by:"GSI Helmholtz Centre",tagline:"Named for Lise Meitner, who explained nuclear fission",desc:"Meitnerium is named after Lise Meitner, the Austrian-Swedish physicist who co-discovered nuclear fission and provided the theoretical explanation for the process. Despite her Nobel Prize-worthy contributions, she was controversially not included in the 1944 Nobel Prize awarded to Otto Hahn.",uses:["Scientific research only"],fact:"Lise Meitner explained nuclear fission theoretically using Einstein's E=mc² equation, yet the Nobel Prize went only to Otto Hahn. She's been called 'the greatest woman scientist of the 20th century' and the element was named to honor her belatedly."},
+  {z:110,sym:"Ds",name:"Darmstadtium",mass:"[281]",cat:"transition",col:10,row:7,phase:"Solid",melt:null,boil:null,density:34.8,shells:[2,8,18,32,32,17,1],electrons:110,protons:110,neutrons:171,discovered:"1994",by:"GSI Helmholtz Centre",tagline:"Named for Darmstadt, home of nuclear research",desc:"Darmstadtium is named after Darmstadt, Germany, where the GSI research facility is located. Only a few atoms have ever been created, and each exists for mere milliseconds.",uses:["Scientific research only"],fact:"Creating just one atom of darmstadtium requires accelerating nickel ions to enormous speeds and slamming them into lead targets — and even then, only one nucleus in a trillion collisions actually fuses to create a new element."},
+  {z:111,sym:"Rg",name:"Roentgenium",mass:"[282]",cat:"transition",col:11,row:7,phase:"Solid",melt:null,boil:null,density:28.7,shells:[2,8,18,32,32,17,2],electrons:111,protons:111,neutrons:171,discovered:"1994",by:"GSI Helmholtz Centre",tagline:"Named for the discoverer of X-rays",desc:"Roentgenium is named after Wilhelm Conrad Röntgen, who discovered X-rays in 1895 and was awarded the first Nobel Prize in Physics in 1901. Its most stable known isotope has a half-life of about 26 seconds.",uses:["Scientific research only"],fact:"Wilhelm Röntgen, for whom this element is named, discovered X-rays by accident in 1895 when he noticed that a fluorescent screen in his lab began to glow even when enclosed in a black cardboard box. He used his wife's hand for the first X-ray image."},
+  {z:112,sym:"Cn",name:"Copernicium",mass:"[285]",cat:"transition",col:12,row:7,phase:"Gas",melt:null,boil:null,density:23.7,shells:[2,8,18,32,32,18,2],electrons:112,protons:112,neutrons:173,discovered:"1996",by:"GSI Helmholtz Centre",tagline:"Named for Copernicus — might be a noble gas",desc:"Copernicium is named after Nicolaus Copernicus, who proposed the heliocentric model of the solar system. Due to relativistic effects, copernicium may behave more like a noble gas than a metal, despite being in the same group as mercury.",uses:["Scientific research only"],fact:"Due to extreme relativistic effects on its electron orbitals, copernicium is predicted to be a gas at room temperature despite being a metal — the first metallic element expected to be gaseous, bridging the gap between metals and noble gases."},
+  {z:113,sym:"Nh",name:"Nihonium",mass:"[286]",cat:"post",col:13,row:7,phase:"Solid",melt:430,boil:1130,density:16,shells:[2,8,18,32,32,18,3],electrons:113,protons:113,neutrons:173,discovered:"2004",by:"RIKEN (Japan)",tagline:"Japan's element — the first discovered in Asia",desc:"Nihonium was the first element discovered in Asia, synthesized by a team at RIKEN in Japan. The name comes from Nihon, the Japanese word for Japan. Its confirmation took over 9 years and thousands of experiments.",uses:["Scientific research only"],fact:"The RIKEN team spent 9 years and performed 400 quadrillion fusion attempts to synthesize just 3 atoms of nihonium. The team leader, Kosuke Morita, said the process was like 'firing a machine gun at a coin from 10 km away.'"},
+  {z:114,sym:"Fl",name:"Flerovium",mass:"[289]",cat:"post",col:14,row:7,phase:"Solid",melt:null,boil:null,density:14,shells:[2,8,18,32,32,18,4],electrons:114,protons:114,neutrons:175,discovered:"1999",by:"JINR/LLNL",tagline:"The island of stability is nearby",desc:"Flerovium is named after the Flerov Laboratory of Nuclear Reactions in Russia. It's predicted to be near the 'island of stability' — a theoretical region where superheavy elements might have significantly longer half-lives due to complete nuclear shells.",uses:["Scientific research only"],fact:"Element 114 represents the predicted proton number for an 'island of stability' — a region where nuclear shell effects should dramatically extend half-lives of superheavy elements, potentially to millions of years rather than milliseconds."},
+  {z:115,sym:"Mc",name:"Moscovium",mass:"[290]",cat:"post",col:15,row:7,phase:"Solid",melt:400,boil:1100,density:13.5,shells:[2,8,18,32,32,18,5],electrons:115,protons:115,neutrons:175,discovered:"2003",by:"JINR/LLNL",tagline:"Named for the Moscow Oblast",desc:"Moscovium is named after the Moscow Oblast, home to the JINR nuclear research institute in Dubna. It was confirmed in 2016. Its most stable known isotope has a half-life of about 220 milliseconds.",uses:["Scientific research only"],fact:"Moscovium was jointly produced by Russian and American teams at the Joint Institute for Nuclear Research in Dubna — an example of Cold War-era rivals becoming scientific partners in the post-Soviet era."},
+  {z:116,sym:"Lv",name:"Livermorium",mass:"[293]",cat:"post",col:16,row:7,phase:"Solid",melt:364,boil:762,density:12.9,shells:[2,8,18,32,32,18,6],electrons:116,protons:116,neutrons:177,discovered:"2000",by:"JINR/LLNL",tagline:"Named for the Lawrence Livermore National Laboratory",desc:"Livermorium is named after Lawrence Livermore National Laboratory in California, which collaborated with JINR Russia on its discovery. It's expected to behave similarly to polonium but with strong relativistic effects on its electronic structure.",uses:["Scientific research only"],fact:"Livermorium's production requires creating californium-248 targets and bombarding them with calcium-48 ions. Each successful atom fusion is celebrated as a major scientific achievement."},
+  {z:117,sym:"Ts",name:"Tennessine",mass:"[294]",cat:"halogen",col:17,row:7,phase:"Solid",melt:350,boil:610,density:7.2,shells:[2,8,18,32,32,18,7],electrons:117,protons:117,neutrons:177,discovered:"2010",by:"JINR/LLNL/ORNL/Vanderbilt",tagline:"The second heaviest element ever confirmed",desc:"Tennessine is named after Tennessee, home to Oak Ridge National Laboratory and Vanderbilt University, which contributed to its discovery. It required berkelium-249 produced at Oak Ridge as a target, making its synthesis a major international collaborative effort.",uses:["Scientific research only"],fact:"Making tennessine required producing 22 mg of berkelium-249 at Oak Ridge — the largest amount of berkelium ever created. The berkelium had to be rushed by air to Russia within weeks because of its 320-day half-life."},
+  {z:118,sym:"Og",name:"Oganesson",mass:"[294]",cat:"noble",col:18,row:7,phase:"Solid",melt:52,boil:177,density:7,shells:[2,8,18,32,32,18,8],electrons:118,protons:118,neutrons:176,discovered:"2002",by:"JINR/LLNL",tagline:"The heaviest known element — not really a noble gas",desc:"Oganesson is the heaviest element currently confirmed and is named for Yuri Oganessian, a pioneering nuclear physicist. Despite being in the noble gas group, it's predicted to be a solid at room temperature and may actually be highly reactive, unlike other noble gases.",uses:["Scientific research only"],fact:"Only 5 atoms of oganesson have ever been detected, each lasting only about 0.89 milliseconds before decaying. It sits at the very edge of the known periodic table — a frontier that may someday be extended to element 119 and beyond."}
+];
+
+// Grid placement data
+const GRID = {};
+ELEMENTS.forEach(e => { GRID[e.z] = {col: e.col, row: e.row}; });
+
+// Category color map for modal
+const CAT_COLORS = {
+  hydrogen:   {bg:'rgba(243,156,18,0.45)',  border:'#f39c12',  badge:'rgba(243,156,18,0.2)',  badgeText:'#f39c12'},
+  alkali:     {bg:'rgba(231,76,60,0.45)',   border:'#e74c3c',  badge:'rgba(231,76,60,0.2)',   badgeText:'#e74c3c'},
+  alkaline:   {bg:'rgba(230,126,34,0.45)',  border:'#e67e22',  badge:'rgba(230,126,34,0.2)',  badgeText:'#e67e22'},
+  transition: {bg:'rgba(52,152,219,0.45)',  border:'#3498db',  badge:'rgba(52,152,219,0.2)',  badgeText:'#3498db'},
+  post:       {bg:'rgba(39,174,96,0.45)',   border:'#27ae60',  badge:'rgba(39,174,96,0.2)',   badgeText:'#27ae60'},
+  metalloid:  {bg:'rgba(22,160,133,0.45)',  border:'#16a085',  badge:'rgba(22,160,133,0.2)',  badgeText:'#16a085'},
+  nonmetal:   {bg:'rgba(142,68,173,0.45)', border:'#8e44ad',  badge:'rgba(142,68,173,0.2)', badgeText:'#8e44ad'},
+  halogen:    {bg:'rgba(211,84,0,0.45)',    border:'#d35400',  badge:'rgba(211,84,0,0.2)',    badgeText:'#d35400'},
+  noble:      {bg:'rgba(41,128,185,0.45)', border:'#2980b9',  badge:'rgba(41,128,185,0.2)', badgeText:'#2980b9'},
+  lanthanide: {bg:'rgba(192,57,43,0.45)',  border:'#c0392b',  badge:'rgba(192,57,43,0.2)',  badgeText:'#c0392b'},
+  actinide:   {bg:'rgba(127,140,141,0.45)',border:'#7f8c8d',  badge:'rgba(127,140,141,0.2)',badgeText:'#7f8c8d'},
+};
+
+const CAT_NAMES = {
+  hydrogen:'Hydrogen', alkali:'Alkali Metal', alkaline:'Alkaline Earth Metal',
+  transition:'Transition Metal', post:'Post-Transition Metal', metalloid:'Metalloid',
+  nonmetal:'Reactive Nonmetal', halogen:'Halogen', noble:'Noble Gas',
+  lanthanide:'Lanthanide', actinide:'Actinide'
+};
+
+// ══════════════════════════════════════════
+// STARFIELD
+// ══════════════════════════════════════════
+const starsContainer = document.getElementById('stars');
+for (let i = 0; i < 120; i++) {
+  const s = document.createElement('div');
+  s.className = 'star';
+  s.style.left = Math.random() * 100 + '%';
+  s.style.top = Math.random() * 100 + '%';
+  s.style.setProperty('--d', (2 + Math.random() * 4) + 's');
+  s.style.setProperty('--delay', (Math.random() * 4) + 's');
+  s.style.setProperty('--max-op', (0.3 + Math.random() * 0.7).toFixed(2));
+  starsContainer.appendChild(s);
+}
+
+// ══════════════════════════════════════════
+// BUILD GRID
+// ══════════════════════════════════════════
+const grid = document.getElementById('ptGrid');
+const cells = {}; // z -> element div
+
+function buildGrid() {
+  // Place elements into grid cells
+  const placed = new Set();
+
+  ELEMENTS.forEach((el, idx) => {
+    const div = document.createElement('div');
+    div.className = `el cat-${el.cat}`;
+    div.style.gridColumn = el.col;
+    div.style.gridRow = el.row;
+    div.style.animationDelay = (idx * 0.008) + 's';
+    div.dataset.z = el.z;
+    div.dataset.cat = el.cat;
+    div.innerHTML = `
+      <span class="num">${el.z}</span>
+      <span class="sym">${el.sym}</span>
+      <span class="name-sm">${el.name}</span>
+      <span class="mass-sm">${el.mass}</span>
+    `;
+    div.addEventListener('click', () => openModal(el));
+    grid.appendChild(div);
+    cells[el.z] = div;
+    placed.add(`${el.col},${el.row}`);
+  });
+
+  // Lanthanide label in row 9
+  const lLabel = document.createElement('div');
+  lLabel.style.cssText = 'grid-column:1/3; grid-row:9; display:flex; align-items:center; justify-content:flex-end; padding-right:6px; font-size:0.55rem; color:#888; font-family:Space Mono,monospace; letter-spacing:0.5px;';
+  lLabel.textContent = '57–71';
+  grid.appendChild(lLabel);
+
+  // Actinide label in row 10
+  const aLabel = document.createElement('div');
+  aLabel.style.cssText = 'grid-column:1/3; grid-row:10; display:flex; align-items:center; justify-content:flex-end; padding-right:6px; font-size:0.55rem; color:#888; font-family:Space Mono,monospace; letter-spacing:0.5px;';
+  aLabel.textContent = '89–103';
+  grid.appendChild(aLabel);
+
+  // Separator div row 8
+  const sep = document.createElement('div');
+  sep.style.cssText = 'grid-column:1/19; grid-row:8; height:8px;';
+  grid.appendChild(sep);
+
+  // Placeholder cell in main table for lanthanides (row 6, col 3) and actinides (row 7, col 3)
+  ['6', '7'].forEach((r, i) => {
+    const ph = document.createElement('div');
+    ph.style.cssText = `grid-column:3; grid-row:${r}; border-radius:6px; border:1px dashed rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:0.5rem; color:rgba(255,255,255,0.3); font-family:Space Mono,monospace;`;
+    ph.textContent = i === 0 ? '57-71' : '89-103';
+    grid.appendChild(ph);
+  });
+}
+
+buildGrid();
+
+// ══════════════════════════════════════════
+// LEGEND INTERACTION
+// ══════════════════════════════════════════
+let activeFilter = null;
+document.querySelectorAll('.legend-item').forEach(item => {
+  item.addEventListener('click', () => {
+    const cat = item.dataset.cat;
+    if (activeFilter === cat) {
+      // Clear filter
+      activeFilter = null;
+      Object.values(cells).forEach(c => c.classList.remove('dimmed'));
+    } else {
+      activeFilter = cat;
+      Object.values(cells).forEach(c => {
+        if (c.dataset.cat !== cat) c.classList.add('dimmed');
+        else c.classList.remove('dimmed');
+      });
+    }
+  });
+});
+
+// ══════════════════════════════════════════
+// ATOM ANIMATION
+// ══════════════════════════════════════════
+let atomAnim = null;
+function drawAtom(canvas, el) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const cx = W / 2, cy = H / 2;
+  const maxR = Math.min(W, H) / 2 - 14;
+
+  const shells = el.shells;
+  const numShells = shells.length;
+  const shellRadii = shells.map((_, i) => (maxR * (i + 1)) / numShells);
+
+  const catC = CAT_COLORS[el.cat] || CAT_COLORS.transition;
+  const accentColor = catC.border;
+
+  let angle = 0;
+  const electronAngles = shells.map(() => Math.random() * Math.PI * 2);
+
+  if (atomAnim) cancelAnimationFrame(atomAnim);
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Nucleus glow
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 18);
+    g.addColorStop(0, accentColor + 'ff');
+    g.addColorStop(1, accentColor + '00');
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // Nucleus
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.fillStyle = accentColor;
+    ctx.fill();
+
+    // Proton count text
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 7px Space Mono';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(el.protons, cx, cy);
+
+    // Orbits & electrons
+    shells.forEach((count, si) => {
+      const r = shellRadii[si];
+      // Orbit ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Electrons
+      for (let ei = 0; ei < count; ei++) {
+        const a = electronAngles[si] + (ei / count) * Math.PI * 2;
+        const ex = cx + r * Math.cos(a);
+        const ey = cy + r * Math.sin(a);
+
+        // Glow
+        const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, 6);
+        eg.addColorStop(0, accentColor + 'cc');
+        eg.addColorStop(1, accentColor + '00');
+        ctx.beginPath();
+        ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+        ctx.fillStyle = eg;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+      }
+
+      electronAngles[si] += 0.012 / (si + 1);
+    });
+
+    atomAnim = requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// ══════════════════════════════════════════
+// MODAL
+// ══════════════════════════════════════════
+function openModal(el) {
+  const catC = CAT_COLORS[el.cat] || CAT_COLORS.transition;
+
+  // Header
+  const box = document.getElementById('modalBox');
+  box.style.background = catC.bg;
+  box.style.border = `1.5px solid ${catC.border}`;
+  document.getElementById('mNum').textContent = el.z;
+  document.getElementById('mSym').textContent = el.sym;
+  document.getElementById('mMass').textContent = el.mass;
+
+  document.getElementById('mName').textContent = el.name;
+
+  const badge = document.getElementById('mCatBadge');
+  badge.textContent = CAT_NAMES[el.cat] || el.cat;
+  badge.style.background = catC.badge;
+  badge.style.color = catC.badgeText;
+  badge.style.borderColor = catC.badgeText + '55';
+
+  document.getElementById('mTagline').textContent = el.tagline;
+  document.getElementById('mDesc').textContent = el.desc;
+
+  // Fun fact
+  const factEl = document.getElementById('mFact');
+  factEl.textContent = el.fact;
+  factEl.style.borderColor = catC.border;
+
+  // Stats
+  const stats = [
+    {label: 'Atomic Number', value: el.z},
+    {label: 'Protons', value: el.protons},
+    {label: 'Neutrons', value: el.neutrons},
+    {label: 'Electrons', value: el.electrons},
+    {label: 'Atomic Mass', value: el.mass + ' u'},
+    {label: 'Phase', value: el.phase},
+    {label: 'Melting Point', value: el.melt !== null ? el.melt + ' °C' : 'Unknown'},
+    {label: 'Boiling Point', value: el.boil !== null && el.boil !== undefined ? el.boil + ' °C' : 'Unknown'},
+    {label: 'Density', value: el.density ? el.density + ' g/cm³' : 'Unknown'},
+    {label: 'Discovered', value: el.discovered},
+    {label: 'Discovered By', value: el.by},
+    {label: 'Electron Config', value: el.shells.join('-')},
+  ];
+
+  const statsGrid = document.getElementById('mStats');
+  statsGrid.innerHTML = stats.map(s => `
+    <div class="stat-card">
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-value">${s.value}</div>
+    </div>
+  `).join('');
+
+  // Electron shells viz
+  const shellsContainer = document.getElementById('mShells');
+  const maxE = Math.max(...el.shells);
+  shellsContainer.innerHTML = el.shells.map((count, i) => {
+    const h = Math.max(12, Math.round((count / maxE) * 80));
+    const shellNames = ['K','L','M','N','O','P','Q'];
+    return `
+      <div class="shell-block">
+        <div class="shell-count">${count}</div>
+        <div class="shell-bar" style="height:${h}px; --accent-color:${catC.border};"></div>
+        <div class="shell-label">${shellNames[i] || (i+1)}</div>
+      </div>
+    `;
+  }).join('');
+
+  // Uses
+  const usesContainer = document.getElementById('mUses');
+  usesContainer.innerHTML = el.uses.map(u => `<span class="use-tag">${u}</span>`).join('');
+
+  // Atom animation
+  const canvas = document.getElementById('atomCanvas');
+  drawAtom(canvas, el);
+
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+  if (atomAnim) { cancelAnimationFrame(atomAnim); atomAnim = null; }
+}
+
+document.getElementById('modalClose').addEventListener('click', closeModal);
+document.getElementById('modalOverlay').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeModal();
+});
+</script>
+</body>
+</html>
